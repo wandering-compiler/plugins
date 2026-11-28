@@ -6,12 +6,12 @@
 # never edit the same CHANGELOG lines and never conflict over them.
 #
 # Exempt:
-#   - a release pull request (branch release/<plugin>-v<version>), which
-#     collects them. A branch name is anyone's to choose, so the exemption
-#     holds only for the shape tools/release-pr.sh produces: the manifest
-#     says that version, and the pull request changes the version line of
-#     <plugin>/plugin.yaml, <plugin>/CHANGELOG.md, and deletes fragments of
-#     that plugin, nothing else;
+#   - a release pull request (branch release/<plugin>-v<version>, or
+#     release/plugins-… for several plugins), which collects them. A branch
+#     name is anyone's to choose, so the exemption holds only for the shape
+#     tools/release-pr.sh produces: for every plugin it touches, the version
+#     line of <plugin>/plugin.yaml, <plugin>/CHANGELOG.md opening with that
+#     version, and deleted fragments of that plugin, nothing else;
 #   - a pull request labelled no-changelog (CI passes NO_CHANGELOG=1): a change
 #     a plugin's user cannot notice, such as tests or comments.
 set -euo pipefail
@@ -22,31 +22,63 @@ BASE="${1:?usage: $0 <base-ref>}"
 changed_files() { git -c core.quotePath=false diff --no-renames --name-only "$@" "$BASE"...HEAD; }
 changed="$(changed_files)"
 
-if [[ "${HEAD_REF:-}" =~ ^release/(.+)-v(0\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?)$ ]] && [ -f "${BASH_REMATCH[1]}/plugin.yaml" ]; then
-	p="${BASH_REMATCH[1]}" version="${BASH_REMATCH[2]}"
+# release_shape <plugin> <files>: the plugin's part of a release pull request
+# is its version line, its CHANGELOG.md opening with that version, and deleted
+# fragments. Prints what else it changes; fails when the version is wrong.
+release_shape() {
+	local p="$1" manifest top manifest_edits deleted f
 	manifest="$(sed -n 's/^version:[[:space:]]*//p' "$p/plugin.yaml" | head -1 | tr -d "\"' ")"
-	[ "$manifest" = "$version" ] || { echo "!! $p/plugin.yaml says $manifest, the branch releases $version"; exit 1; }
+	top="$(grep -m1 '^## ' "$p/CHANGELOG.md" 2>/dev/null || true)"
+	[ "$top" = "## $manifest" ] || { echo "!! $p/CHANGELOG.md opens with '$top', the manifest releases $manifest" >&2; return 1; }
 	# The manifest's version line is the only one a release changes.
 	manifest_edits="$(git diff --no-renames -U0 "$BASE"...HEAD -- "$p/plugin.yaml" | grep -E '^[-+]' | grep -vE '^(\+\+\+|---) ' | grep -vE '^[-+]version:' || true)"
 	if [ -n "$manifest_edits" ]; then
-		echo "!! a release pull request changes only the version in $p/plugin.yaml; this one also changes:"
-		printf '%s\n' "$manifest_edits"
-		exit 1
+		echo "!! a release pull request changes only the version in $p/plugin.yaml; this one also changes:" >&2
+		printf '%s\n' "$manifest_edits" >&2
+		return 1
 	fi
 	deleted="$(changed_files --diff-filter=D)"
-	other="$(grep -vxF -e "$p/plugin.yaml" -e "$p/CHANGELOG.md" <<<"$changed" || true)"
-	stray=""
 	while IFS= read -r f; do
 		[ -n "$f" ] || continue
-		case "$f" in "$p"/changes/*.md) grep -qxF -- "$f" <<<"$deleted" && continue ;; esac
-		stray+="$f"$'\n'
-	done <<<"$other"
+		case "$f" in
+		"$p/plugin.yaml" | "$p/CHANGELOG.md") continue ;;
+		"$p"/changes/*.md) grep -qxF -- "$f" <<<"$deleted" && continue ;;
+		esac
+		echo "$f"
+	done < <(grep "^$p/" <<<"$changed" || true)
+	echo "release: $p v$manifest" >&2
+}
+
+# A release pull request: release/<plugin>-v<version> for one plugin, or
+# release/plugins-… for several (tools/release-pr.sh). Every plugin it touches
+# must be in the release shape, and it touches nothing outside them.
+single='^release/(.+)-v(0\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?)$'
+if { [[ "${HEAD_REF:-}" =~ $single ]] && [ -f "${BASH_REMATCH[1]}/plugin.yaml" ]; } || [[ "${HEAD_REF:-}" == release/plugins-* ]]; then
+	released=()
+	for m in */plugin.yaml; do
+		p="${m%/plugin.yaml}"
+		grep -q "^$p/" <<<"$changed" && released+=("$p")
+	done
+	if [[ "$HEAD_REF" =~ $single ]] && [ -f "${BASH_REMATCH[1]}/plugin.yaml" ]; then
+		p="${BASH_REMATCH[1]}" version="${BASH_REMATCH[2]}"
+		manifest="$(sed -n 's/^version:[[:space:]]*//p' "$p/plugin.yaml" | head -1 | tr -d "\"' ")"
+		[ "$manifest" = "$version" ] || { echo "!! $p/plugin.yaml says $manifest, the branch releases $version"; exit 1; }
+		[ "${released[*]}" = "$p" ] || { echo "!! the branch releases $p; this pull request changes ${released[*]:-no plugin}"; exit 1; }
+	fi
+	[ ${#released[@]} -gt 0 ] || { echo "!! a release pull request that releases no plugin"; exit 1; }
+	stray=""
+	for p in "${released[@]}"; do
+		out="$(release_shape "$p")" || exit 1
+		stray+="${out:+$out$'\n'}"
+	done
+	outside="$(grep -vE "^($(IFS='|'; echo "${released[*]}"))/" <<<"$changed" || true)"
+	stray+="${outside:+$outside$'\n'}"
 	if [ -n "$stray" ]; then
-		echo "!! a release pull request changes $p/plugin.yaml and $p/CHANGELOG.md and deletes $p/changes/*.md, nothing else; this one also changes:"
+		echo "!! a release pull request changes each plugin's plugin.yaml version and CHANGELOG.md and deletes its changes/*.md, nothing else; this one also changes:"
 		printf '%s' "$stray"
 		exit 1
 	fi
-	echo "release pull request for $p v$version: fragments are collected, not added"
+	echo "release pull request for ${released[*]}: fragments are collected, not added"
 	exit 0
 fi
 [ "${NO_CHANGELOG:-0}" = 1 ] && { echo "labelled no-changelog"; exit 0; }
