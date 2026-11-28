@@ -1,5 +1,13 @@
 # agent — changelog
 
+## 0.2.0
+
+### The release for the w17 0.2 line
+
+The same plugin as 0.1.1, released on the line of w17 0.2, so a project on
+0.2 installs a 0.2 version. Nothing changed since 0.1.1: it still works with
+w17 0.1 and 0.2, and a project on 0.1 can stay on 0.1.1.
+
 ## 0.1.1
 
 ### A spent tool budget ends a run with an answer, and a failing provider falls back to another model
