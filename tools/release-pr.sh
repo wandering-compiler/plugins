@@ -1,18 +1,27 @@
 #!/usr/bin/env bash
-# release-pr.sh — open the pull request that releases ONE plugin.
+# release-pr.sh — open the pull request that releases one or more plugins.
 #
-#   usage: tools/release-pr.sh <plugin>
+#   usage: tools/release-pr.sh <plugin>...   (or: all)
+#
+# Several plugins go out in ONE pull request, so main gets one merge, one CI
+# run and one release run for all of them (the release workflow releases every
+# plugin a merge commit releases). One per pull request meant one CI run on
+# main per plugin, queued behind each other.
 #
 # The version released is $VERSION when it is given (0.1.0, 0.2.0-rc.1: a
 # release, or the first candidate of the next minor); otherwise the
 # manifest's when no tag carries it yet (a bump that already landed), the
 # next rc after an rc, or the next patch after a release. It must be newer
-# than the newest tag. The pull request:
+# than the newest tag. For each plugin, the pull request:
 #   - sets that version in <plugin>/plugin.yaml;
 #   - collects <plugin>/changes/*.md into <plugin>/CHANGELOG.md under
 #     `## <version>` (an `## Unreleased` section at the top becomes that
 #     section; an existing section for the version gets the fragments added);
 #   - deletes the fragments.
+# A plugin with nothing to collect is released only when the version opens a
+# minor line the plugin has no release on yet: every plugin has a release in
+# each line of the platform (0.x is a major until 1.x), so compatibility is
+# read off the version. Its section then says it is the release for that line.
 #
 # Merging it is the release decision. Nothing here tags, signs or pushes main:
 # the branch goes up, and the pull request goes through CI like any other.
@@ -20,10 +29,17 @@
 #                   any HEAD (for trying it out), so delete the branch after
 set -euo pipefail
 
-PLUGIN="${1:?usage: $0 <plugin>}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
-[ -f "$PLUGIN/plugin.yaml" ] || { echo "!! no plugin $PLUGIN here" >&2; exit 1; }
+[ $# -gt 0 ] || { echo "usage: $0 <plugin>... (or: all)" >&2; exit 1; }
+if [ "$*" = all ]; then
+	all=()
+	for m in */plugin.yaml; do all+=("${m%/plugin.yaml}"); done
+	set -- "${all[@]}"
+fi
+for p in "$@"; do
+	[ -f "$p/plugin.yaml" ] || { echo "!! no plugin $p here" >&2; exit 1; }
+done
 [ -z "$(git status --porcelain)" ] || { echo "!! the working tree is not clean" >&2; exit 1; }
 git fetch --quiet origin main --tags
 if [ "${DRY_RUN:-0}" != 1 ] && [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
@@ -35,42 +51,71 @@ VERRE='^0\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$'
 # newest prints the newest of its stdin's versions, a release above its own
 # candidates (sort -V alone puts 0.1.0 below 0.1.0-rc.1; ~ sorts first).
 newest() { sed 's/-rc\./~rc./' | sort -V | tail -1 | sed 's/~rc\./-rc./'; }
-manifest="$(sed -n 's/^version:[[:space:]]*//p' "$PLUGIN/plugin.yaml" | head -1 | tr -d "\"' ")"
-echo "$manifest" | grep -Eq "$VERRE" || { echo "!! $PLUGIN/plugin.yaml says $manifest, not a version (0.MINOR.PATCH, or -rc.N of one)" >&2; exit 1; }
 # The newest tag on a version's minor line: the line is what one release of the
 # platform works with, and a tag on another line (cluster's 0.2.0-rc.N, cut by
 # mistake and immutable since) neither blocks nor follows it.
-line() { echo "$1" | cut -d. -f1,2; }
-newest_on() { git tag -l "$PLUGIN/v$1.*" | sed "s|^$PLUGIN/v||" | grep -E "$VERRE" | newest || true; }
 # (cluster's 0.2 line starts at 0.2.0-rc.11 for that reason.)
-if [ -n "${VERSION:-}" ]; then
-	version="${VERSION#v}"
-	last="$(newest_on "$(line "$version")")"
-else
-	last="$(newest_on "$(line "$manifest")")"
-	if [ -z "$last" ] || [ "$(printf '%s\n%s\n' "$manifest" "$last" | newest)" != "$last" ]; then
-		version="$manifest" # a bump that landed already, not yet tagged
-	elif [[ "$last" == *-rc.* ]]; then
-		version="${last%-rc.*}-rc.$(( ${last##*.} + 1 ))"
+line() { echo "$1" | cut -d. -f1,2; }
+newest_on() { git tag -l "$1/v$2.*" | sed "s|^$1/v||" | grep -E "$VERRE" | newest || true; }
+
+# plan <plugin>: the version it releases, or a refusal. Prints "<version> <mode>",
+# mode "changes" (fragments or an open section to collect) or "line" (nothing
+# changed; the first release of the plugin on this minor line).
+plan() {
+	local p="$1" manifest version last top
+	manifest="$(sed -n 's/^version:[[:space:]]*//p' "$p/plugin.yaml" | head -1 | tr -d "\"' ")"
+	echo "$manifest" | grep -Eq "$VERRE" || { echo "!! $p/plugin.yaml says $manifest, not a version (0.MINOR.PATCH, or -rc.N of one)" >&2; return 1; }
+	if [ -n "${VERSION:-}" ]; then
+		version="${VERSION#v}"
+		last="$(newest_on "$p" "$(line "$version")")"
 	else
-		IFS=. read -r ma mi pa <<<"$last"
-		version="$ma.$mi.$((pa + 1))"
+		last="$(newest_on "$p" "$(line "$manifest")")"
+		if [ -z "$last" ] || [ "$(printf '%s\n%s\n' "$manifest" "$last" | newest)" != "$last" ]; then
+			version="$manifest" # a bump that landed already, not yet tagged
+		elif [[ "$last" == *-rc.* ]]; then
+			version="${last%-rc.*}-rc.$(( ${last##*.} + 1 ))"
+		else
+			IFS=. read -r ma mi pa <<<"$last"
+			version="$ma.$mi.$((pa + 1))"
+		fi
 	fi
-fi
-echo "$version" | grep -Eq "$VERRE" || { echo "!! $version is not a version (0.MINOR.PATCH, or -rc.N of one)" >&2; exit 1; }
-if [ -n "$last" ] && { [ "$version" = "$last" ] || [ "$(printf '%s\n%s\n' "$version" "$last" | newest)" != "$version" ]; }; then
-	echo "!! $version is not newer than the newest tag $last" >&2; exit 1
-fi
+	echo "$version" | grep -Eq "$VERRE" || { echo "!! $p: $version is not a version (0.MINOR.PATCH, or -rc.N of one)" >&2; return 1; }
+	if [ -n "$last" ] && { [ "$version" = "$last" ] || [ "$(printf '%s\n%s\n' "$version" "$last" | newest)" != "$version" ]; }; then
+		echo "!! $p: $version is not newer than the newest tag $last" >&2; return 1
+	fi
+	shopt -s nullglob
+	local fragments=("$p"/changes/*.md)
+	top="$(grep -m1 '^## ' "$p/CHANGELOG.md" 2>/dev/null || true)"
+	if [ ${#fragments[@]} -gt 0 ] || [ "$top" = "## Unreleased" ] || [ "$top" = "## $version" ]; then
+		echo "$version changes"
+	elif [ -z "$last" ] && [[ "$version" != *-rc.* ]]; then
+		echo "$version line"
+	else
+		echo "!! $p has no change fragments and no unreleased changelog section, and v$version is not its first release on the $(line "$version") line — nothing to release" >&2
+		return 1
+	fi
+}
 
-shopt -s nullglob
-fragments=("$PLUGIN"/changes/*.md)
-top="$(grep -m1 '^## ' "$PLUGIN/CHANGELOG.md" 2>/dev/null || true)"
-if [ ${#fragments[@]} -eq 0 ] && [ "$top" != "## Unreleased" ] && [ "$top" != "## $version" ]; then
-	echo "!! $PLUGIN has no change fragments and no unreleased changelog section — nothing to release" >&2
-	exit 1
-fi
+declare -a PLUGINS VERSIONS MODES
+for p in "$@"; do
+	out="$(plan "$p")" || exit 1
+	PLUGINS+=("$p"); VERSIONS+=("${out% *}"); MODES+=("${out#* }")
+done
 
-branch="release/$PLUGIN-v$version"
+# One plugin keeps the branch the release check knows it by; several share one.
+if [ ${#PLUGINS[@]} -eq 1 ]; then
+	branch="release/${PLUGINS[0]}-v${VERSIONS[0]}"
+	title="release: ${PLUGINS[0]} v${VERSIONS[0]}"
+else
+	vs="$(printf '%s\n' "${VERSIONS[@]}" | sort -u)"
+	if [ "$(wc -l <<<"$vs")" -eq 1 ]; then
+		branch="release/plugins-v$vs" title="release: plugins v$vs"
+	else
+		branch="release/plugins-$(git rev-parse --short origin/main)" title="release: plugins"
+	fi
+	names="${PLUGINS[*]}"
+	title+=" (${names// /, })"
+fi
 if git rev-parse --verify --quiet "refs/heads/$branch" >/dev/null; then
 	echo "!! a local branch $branch exists already (a DRY_RUN's?) — delete it: git branch -D $branch" >&2; exit 1
 fi
@@ -78,16 +123,27 @@ if git ls-remote --exit-code --heads origin "refs/heads/$branch" >/dev/null 2>&1
 	echo "!! $branch is on origin already — its pull request is open, or was merged or closed without deleting the branch" >&2; exit 1
 fi
 git switch --quiet -c "$branch"
-[ -f "$PLUGIN/CHANGELOG.md" ] || printf '# %s — changelog\n' "$PLUGIN" > "$PLUGIN/CHANGELOG.md"
 
-sed -i "s/^version:.*/version: $version/" "$PLUGIN/plugin.yaml"
-
-# The fragments in file-name order, each separated by a blank line.
-body=""
-for f in "${fragments[@]}"; do
-	body+="$(cat "$f")"$'\n\n'
-done
-python3 - "$PLUGIN/CHANGELOG.md" "$version" "$body" <<'PY'
+# collect <plugin> <version> <mode>: the version line, the changelog section,
+# the fragments deleted.
+collect() {
+	local p="$1" version="$2" mode="$3" body="" prev
+	shopt -s nullglob
+	local fragments=("$p"/changes/*.md)
+	[ -f "$p/CHANGELOG.md" ] || printf '# %s — changelog\n' "$p" > "$p/CHANGELOG.md"
+	sed -i "s/^version:.*/version: $version/" "$p/plugin.yaml"
+	if [ "$mode" = line ]; then
+		prev="$(git tag -l "$p/v*" | sed "s|^$p/v||" | grep -E "$VERRE" | grep -v -- -rc | newest || true)"
+		body="### The release for the w17 $(line "$version") line"$'\n\n'
+		body+="The same plugin as ${prev:-its previous release}, released on the line of w17 $(line "$version"), so a project on"$'\n'
+		body+="$(line "$version") installs a $(line "$version") version. Nothing changed${prev:+ since $prev}; a project on an older line"$'\n'
+		body+="can stay where it is."$'\n\n'
+	fi
+	# The fragments in file-name order, each separated by a blank line.
+	for f in "${fragments[@]}"; do
+		body+="$(cat "$f")"$'\n\n'
+	done
+	python3 - "$p/CHANGELOG.md" "$version" "$body" <<'PY'
 import sys
 path, version, body = sys.argv[1], sys.argv[2], sys.argv[3].rstrip("\n")
 lines = open(path).read().split("\n")
@@ -112,14 +168,24 @@ else:
 text = "\n".join(lines)
 open(path, "w").write(text if text.endswith("\n") else text + "\n")
 PY
-[ ${#fragments[@]} -eq 0 ] || git rm --quiet "${fragments[@]}"
-git add "$PLUGIN/plugin.yaml" "$PLUGIN/CHANGELOG.md"
+	[ ${#fragments[@]} -eq 0 ] || git rm --quiet "${fragments[@]}"
+	git add "$p/plugin.yaml" "$p/CHANGELOG.md"
+	echo ">> $p v$version: ${#fragments[@]} fragment(s)$([ "$mode" = line ] && echo ", the release for the $(line "$version") line")"
+}
+
+lines=""
+for i in "${!PLUGINS[@]}"; do
+	collect "${PLUGINS[$i]}" "${VERSIONS[$i]}" "${MODES[$i]}"
+	lines+="- ${PLUGINS[$i]} v${VERSIONS[$i]}"$'\n'
+done
 # Empty when the bump and the changelog landed already: merging is still the
 # release decision, so the pull request exists anyway.
-git commit --quiet --allow-empty -m "release: $PLUGIN v$version"
-echo ">> $branch: $PLUGIN v$version, ${#fragments[@]} fragment(s)"
+git commit --quiet --allow-empty -m "$title"
+echo ">> $branch"
 
 [ "${DRY_RUN:-0}" = 1 ] && { echo ">> DRY_RUN: not pushed; inspect with git show"; exit 0; }
 git push --quiet -u origin "$branch"
-gh pr create --base main --head "$branch" --title "release: $PLUGIN v$version" \
-	--body "Releases $PLUGIN v$version: the version in plugin.yaml, and the changelog collected from $PLUGIN/changes/. Merging this is the release decision."
+gh pr create --base main --head "$branch" --title "$title" \
+	--body "Releases, each with its version in plugin.yaml and its changelog collected from <plugin>/changes/:
+$lines
+Merging this is the release decision: the release workflow signs and tags every one of them from the merge commit."

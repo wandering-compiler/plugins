@@ -6,7 +6,7 @@
 #   make test  PLUGIN=auth     just the Go tests
 #   make gen   PLUGIN=auth     generate a plugin's src/gen (never committed)
 #   make check-dev PLUGIN=auth generate a throwaway project with EVERY feature on
-#   make release-pr PLUGIN=auth               open a plugin's release pull request (RELEASING.md)
+#   make release-pr PLUGIN=auth               open a plugin's release pull request (PLUGIN=all: every plugin, one PR; RELEASING.md)
 #   make release RELEASE=auth@v0.1.0         cut a signed release (RELEASING.md)
 
 ALL_PLUGINS := $(patsubst %/plugin.yaml,%,$(wildcard */plugin.yaml))
@@ -248,7 +248,8 @@ check-versions:
 release:
 	@tools/release.sh $(RELEASE)
 
-# Open the pull request that releases one plugin: its version, and its
+# Open the pull request that releases plugins: each one's version, and its
 # changelog collected from <plugin>/changes/ (tools/release-pr.sh).
+# PLUGIN="auth grant" or PLUGIN=all releases several in ONE pull request.
 release-pr:
 	@tools/release-pr.sh $(PLUGIN)

@@ -16,10 +16,11 @@ step every client must take) gets a fragment whose heading ends in
 `(read first)`, as `### Upgrading to device identity (read first)` does in
 auth 0.1.0-rc.25. `w17ctl plugin update` prints every such section the update
 crosses, so a project moving across that release sees it before it builds.
-A release pull request (branch `release/<plugin>-v<version>`) is exempt only
-in the shape `tools/release-pr.sh` gives it: the manifest says that version, and
-it changes the version in `plugin.yaml`, `CHANGELOG.md`, and deletes fragments,
-nothing else.
+A release pull request (branch `release/<plugin>-v<version>`, or
+`release/plugins-…` for several plugins) is exempt only in the shape
+`tools/release-pr.sh` gives it: for every plugin it touches, the version in
+`plugin.yaml`, `CHANGELOG.md` opening with that version, and deleted
+fragments, nothing else.
 
 ## Cutting a release
 
@@ -29,6 +30,15 @@ nothing else.
    git switch main && git pull
    make release-pr PLUGIN=auth
    ```
+
+   Several plugins go out in **one** pull request:
+   `make release-pr PLUGIN="auth grant"`, or `PLUGIN=all`. One merge is one CI
+   run on `main` and one release run for all of them; a pull request per
+   plugin queues a CI run per plugin on `main`, each waiting for the last.
+   At a new minor line of the platform every plugin is released on it
+   (`VERSION=0.3.0 make release-pr PLUGIN=all`), the ones that did not change
+   too: the version says which line a plugin works with. A plugin with no
+   fragments gets a section saying it is the release for that line.
 
    `tools/release-pr.sh` picks the version: the manifest's when no tag carries
    it yet, otherwise the next rc after an rc and the next patch after a
