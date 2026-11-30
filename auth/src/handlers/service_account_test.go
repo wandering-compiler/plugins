@@ -199,6 +199,7 @@ type botAdminMock struct {
 	rolePerms   map[string][]int32 // ListRoleGrants; a role absent here carries nothing
 	members     []*pb.User         // ListOrgMemberAccounts
 	realmBots   []*pb.User         // ListRealmMachineAccounts
+	memberKind  string             // AddOrgMembership's kind
 	realmListed bool
 	missing     bool     // GetUserById answers NotFound
 	botRoles    []string // GetUserRoleGrants of the target bot
@@ -245,6 +246,7 @@ func (m *botAdminMock) AssignRoleToUser(ctx context.Context, in *pb.AssignRoleTo
 
 func (m *botAdminMock) AddOrgMembership(ctx context.Context, in *pb.AddOrgMembershipReq, _ ...grpc.CallOption) (*pb.AddOrgMembershipResp, error) {
 	m.memberOf = in.GetOrgId()
+	m.memberKind = in.GetKind()
 	return &pb.AddOrgMembershipResp{}, nil
 }
 

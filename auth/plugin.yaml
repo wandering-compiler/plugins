@@ -648,6 +648,10 @@ go_files_combined:
   # invitation calls exist only with org_invite.
   - features: [membership_kinds, org_invite]
     files: [handlers/membership_kinds_invite.go]
+  # A machine account's membership has a kind; the membership calls exist
+  # only with org_membership.
+  - features: [service_account, org_membership, membership_kinds]
+    files: [handlers/membership_kinds_bot.go]
   # The confirmation carries the link again only with both.
   - features: [invite_accept_at_signup, sign_up_confirmation]
     files: [handlers/org_invite_at_signup_confirm.go]

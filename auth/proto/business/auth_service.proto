@@ -436,6 +436,14 @@ message CreateBotReq {
   // organization" expressible — which silently produced a bot whose grant
   // applied nowhere.
   reserved 3;
+  // kind — the kind of membership the bot joins with (membership_kinds),
+  // held to what the operator may hand out, as an invitation's kind is. Empty
+  // = the operator's own kind in the organization, so a bot created on an
+  // audience that admits only some kinds is admitted by that audience.
+  string kind = 4 [
+    (w17.field) = { type: SLUG, max_len: 32, blank: true },
+    (w17.contrib.plugin_feature_field) = "membership_kinds"
+  ];
 }
 message CreateBotResp {
   option (w17.contrib.plugin_feature) = "service_account";
