@@ -53,10 +53,12 @@ func lockBotOrg(h *AuthServiceHandler, txCtx context.Context, orgID string) (con
 // unattended caller with no `W17-Org` header has no scope either: a token
 // minted through the UI pushes nothing and reports "no permissions resolved
 // for this principal".
-func enrollBotInOrg(txCtx context.Context, h *AuthServiceHandler, userID, roleID, orgID string) error {
-	if _, err := h.Mutation.AddOrgMembership(txCtx, &pb.AddOrgMembershipReq{
-		UserId: userID, OrgId: orgID, Role: "member",
-	}); err != nil {
+func enrollBotInOrg(txCtx context.Context, h *AuthServiceHandler, userID, roleID, orgID string, writeKind func(*pb.AddOrgMembershipReq)) error {
+	add := &pb.AddOrgMembershipReq{UserId: userID, OrgId: orgID, Role: "member"}
+	if writeKind != nil {
+		writeKind(add)
+	}
+	if _, err := h.Mutation.AddOrgMembership(txCtx, add); err != nil {
 		return err
 	}
 	// Granted INSIDE that organization, for the same reason.

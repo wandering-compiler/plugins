@@ -333,6 +333,12 @@ func (h *AuthServiceHandler) machineKeyDevice(txCtx context.Context, a *signInAt
 // other machine account, and minted for by any operator who may mint at all.
 var botOrgs *botOrgScope
 
+// kindOfBot checks the kind of membership a new machine account joins with
+// and returns what writes it onto the membership; set by
+// membership_kinds_bot.go (service_account + org_membership +
+// membership_kinds), nil without it — then a membership has no kind.
+var kindOfBot func(ctx context.Context, h *AuthServiceHandler, operatorID, orgID string, req *pb.CreateBotReq) (func(*pb.AddOrgMembershipReq), error)
+
 // errBotOrgScopeMissing is the refusal when a build has organizations but not
 // the code that scopes machine accounts to them — see orgMembershipStaged.
 var errBotOrgScopeMissing = status.Error(codes.Internal,
@@ -352,8 +358,9 @@ type botOrgScope struct {
 	// selected, which every caller refuses.
 	active func(ctx context.Context) (string, error)
 	// enroll makes the new account a member of orgID and grants it roleID
-	// there, inside the caller's transaction.
-	enroll func(txCtx context.Context, h *AuthServiceHandler, userID, roleID, orgID string) error
+	// there, inside the caller's transaction. writeKind, when not nil, writes
+	// the membership's kind (membership_kinds) onto the membership it adds.
+	enroll func(txCtx context.Context, h *AuthServiceHandler, userID, roleID, orgID string, writeKind func(*pb.AddOrgMembershipReq)) error
 	// accounts lists the members of the caller's organization.
 	accounts func(ctx context.Context, h *AuthServiceHandler) ([]*pb.User, error)
 	// isMember reports whether userID is a member of the caller's organization.
@@ -414,7 +421,7 @@ func (h *AuthServiceHandler) underBotOrgLock(txCtx context.Context) (context.Con
 // createBotUserTx creates the machine account and its grant — and, where the
 // realm has organizations, its membership. Kept together so one transaction
 // can hold them; this is about all of them or none.
-func (h *AuthServiceHandler) createBotUserTx(txCtx context.Context, email, orgID, roleID string) (string, error) {
+func (h *AuthServiceHandler) createBotUserTx(txCtx context.Context, email, orgID, roleID string, writeKind func(*pb.AddOrgMembershipReq)) (string, error) {
 	// The operator and their device, for BotCreated.
 	operator, _ := callerUserID(txCtx)
 	req := &pb.CreateBotUserReq{Email: email, CreatedBy: operator, Thumbprint: requestThumbprint(txCtx)}
@@ -428,7 +435,7 @@ func (h *AuthServiceHandler) createBotUserTx(txCtx context.Context, email, orgID
 		return "", err
 	}
 	if orgs != nil {
-		if err := orgs.enroll(txCtx, h, userID, roleID, orgID); err != nil {
+		if err := orgs.enroll(txCtx, h, userID, roleID, orgID, writeKind); err != nil {
 			return "", err
 		}
 		return userID, nil
@@ -494,7 +501,8 @@ var errRoleNotForBots = errors.New("that role belongs to the session realm — a
 // already offers only those, but an endpoint that trusts the list its own UI
 // rendered is trusting the caller: this one takes a role id from the wire.
 func (h *AuthServiceHandler) CreateBot(ctx context.Context, req *pb.CreateBotReq) (*pb.CreateBotResp, error) {
-	if _, err := callerUserID(ctx); err != nil {
+	operatorID, err := callerUserID(ctx)
+	if err != nil {
 		return nil, Unauthenticated(err)
 	}
 	if req.GetEmail() == "" {
@@ -540,6 +548,15 @@ func (h *AuthServiceHandler) CreateBot(ctx context.Context, req *pb.CreateBotReq
 				CodeOrganizationRequired, "", MsgSelectOrgForBots, nil)
 		}
 	}
+	// The kind of membership it joins with (membership_kinds). Without one, an
+	// audience that admits only some kinds refuses every request the bot
+	// makes, the very surface it was created on included.
+	var writeKind func(*pb.AddOrgMembershipReq)
+	if orgs != nil && kindOfBot != nil {
+		if writeKind, err = kindOfBot(ctx, h, operatorID, orgID, req); err != nil {
+			return nil, err
+		}
+	}
 
 	// The account, its membership (where there are organizations) and its
 	// grant are ONE unit.
@@ -568,7 +585,7 @@ func (h *AuthServiceHandler) CreateBot(ctx context.Context, req *pb.CreateBotReq
 	if err == nil {
 		// Normalized as every other account's address, so the unique index
 		// sees one address in one spelling.
-		userID, err = h.createBotUserTx(txCtx, normalizeEmail(req.GetEmail()), orgID, req.GetRoleId())
+		userID, err = h.createBotUserTx(txCtx, normalizeEmail(req.GetEmail()), orgID, req.GetRoleId(), writeKind)
 	}
 	if err != nil {
 		if tx != nil {
