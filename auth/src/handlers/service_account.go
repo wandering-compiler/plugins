@@ -337,7 +337,13 @@ var botOrgs *botOrgScope
 // and returns what writes it onto the membership; set by
 // membership_kinds_bot.go (service_account + org_membership +
 // membership_kinds), nil without it — then a membership has no kind.
-var kindOfBot func(ctx context.Context, h *AuthServiceHandler, operatorID, orgID string, req *pb.CreateBotReq) (func(*pb.AddOrgMembershipReq), error)
+var kindOfBot func(ctx context.Context, h *AuthServiceHandler, operatorID, orgID string, req *pb.CreateBotReq) (membershipWrite, error)
+
+// membershipWrite writes onto the membership a new machine account joins with
+// (org_membership's add request). It is opaque here because this file is staged
+// in a realm without organizations too, where that type does not exist: a
+// file staged by service_account alone names nothing org_membership gates.
+type membershipWrite func(membership any)
 
 // errBotOrgScopeMissing is the refusal when a build has organizations but not
 // the code that scopes machine accounts to them — see orgMembershipStaged.
@@ -360,7 +366,7 @@ type botOrgScope struct {
 	// enroll makes the new account a member of orgID and grants it roleID
 	// there, inside the caller's transaction. writeKind, when not nil, writes
 	// the membership's kind (membership_kinds) onto the membership it adds.
-	enroll func(txCtx context.Context, h *AuthServiceHandler, userID, roleID, orgID string, writeKind func(*pb.AddOrgMembershipReq)) error
+	enroll func(txCtx context.Context, h *AuthServiceHandler, userID, roleID, orgID string, writeKind membershipWrite) error
 	// accounts lists the members of the caller's organization.
 	accounts func(ctx context.Context, h *AuthServiceHandler) ([]*pb.User, error)
 	// isMember reports whether userID is a member of the caller's organization.
@@ -421,7 +427,7 @@ func (h *AuthServiceHandler) underBotOrgLock(txCtx context.Context) (context.Con
 // createBotUserTx creates the machine account and its grant — and, where the
 // realm has organizations, its membership. Kept together so one transaction
 // can hold them; this is about all of them or none.
-func (h *AuthServiceHandler) createBotUserTx(txCtx context.Context, email, orgID, roleID string, writeKind func(*pb.AddOrgMembershipReq)) (string, error) {
+func (h *AuthServiceHandler) createBotUserTx(txCtx context.Context, email, orgID, roleID string, writeKind membershipWrite) (string, error) {
 	// The operator and their device, for BotCreated.
 	operator, _ := callerUserID(txCtx)
 	req := &pb.CreateBotUserReq{Email: email, CreatedBy: operator, Thumbprint: requestThumbprint(txCtx)}
@@ -551,7 +557,7 @@ func (h *AuthServiceHandler) CreateBot(ctx context.Context, req *pb.CreateBotReq
 	// The kind of membership it joins with (membership_kinds). Without one, an
 	// audience that admits only some kinds refuses every request the bot
 	// makes, the very surface it was created on included.
-	var writeKind func(*pb.AddOrgMembershipReq)
+	var writeKind membershipWrite
 	if orgs != nil && kindOfBot != nil {
 		if writeKind, err = kindOfBot(ctx, h, operatorID, orgID, req); err != nil {
 			return nil, err

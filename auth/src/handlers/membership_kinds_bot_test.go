@@ -62,8 +62,8 @@ func TestCreateBot_TheMembershipHasTheOperatorsKind(t *testing.T) {
 	h := &AuthServiceHandler{Query: m, Mutation: m}
 	prev := kindOfBot
 	defer func() { kindOfBot = prev }()
-	kindOfBot = func(context.Context, *AuthServiceHandler, string, string, *pb.CreateBotReq) (func(*pb.AddOrgMembershipReq), error) {
-		return func(add *pb.AddOrgMembershipReq) { add.Kind = "staff" }, nil
+	kindOfBot = func(context.Context, *AuthServiceHandler, string, string, *pb.CreateBotReq) (membershipWrite, error) {
+		return func(m any) { m.(*pb.AddOrgMembershipReq).Kind = "staff" }, nil
 	}
 	if _, err := h.CreateBot(ctxWithCallerInOrg("admin-1", "org-1"), &pb.CreateBotReq{Email: "ci@example.com", RoleId: "role-api"}); err != nil {
 		t.Fatalf("create: %v", err)
