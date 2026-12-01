@@ -66,6 +66,15 @@ func (m *prodMock) ListRealmProductRoleGrantRows(_ context.Context, _ *pb.ListRe
 	return m.live(func(g *pb.ProductRoleGrantRow) bool { return g.GetOrgId() == "" }), nil
 }
 
+func (m *prodMock) GetProductRoleGrant(_ context.Context, in *pb.GetProductRoleGrantReq, _ ...grpc.CallOption) (*pb.ProductRoleGrantRow, error) {
+	for _, g := range m.grants {
+		if g.GetId() == in.GetId() {
+			return g, nil
+		}
+	}
+	return nil, status.Error(codes.NotFound, "no live grant")
+}
+
 func (m *prodMock) GetOrgMember(_ context.Context, in *pb.GetOrgMemberReq, _ ...grpc.CallOption) (*pb.GetOrgMemberResp, error) {
 	if m.members[in.GetUserId()+"/"+in.GetOrgId()] {
 		return &pb.GetOrgMemberResp{UserId: in.GetUserId()}, nil
@@ -163,7 +172,7 @@ func prodHandler(t *testing.T) (*AuthServiceHandler, *prodMock) {
 			"AUTH_AUTH_SERVICE_ASSIGN_PRODUCT_ROLE": 1, "AUTH_AUTH_SERVICE_REVOKE_PRODUCT_ROLE": 2, "AUTH_AUTH_SERVICE_LIST_PRODUCT_ROLE_GRANTS": 3,
 			"AUTH_AUTH_SERVICE_ALLOW_ORG_PRODUCT": 4, "AUTH_AUTH_SERVICE_DISALLOW_ORG_PRODUCT": 5, "AUTH_AUTH_SERVICE_LIST_ORG_PRODUCT_PLAN": 6,
 			"AUTH_AUTH_SERVICE_DEFINE_PRODUCT_ROLE": 7, "AUTH_AUTH_SERVICE_RETIRE_PRODUCT_ROLE": 8,
-			"AUTH_AUTH_SERVICE_DISALLOW_ORG_PRODUCTS": 9}}}
+			"AUTH_AUTH_SERVICE_DISALLOW_ORG_PRODUCTS": 9, "AUTH_AUTH_SERVICE_REVOKE_PRODUCT_ROLES": 10, "AUTH_AUTH_SERVICE_RETIRE_PRODUCT_ROLES": 11}}}
 	if err := parseProductRoleCatalogue(h); err != nil {
 		t.Fatal(err)
 	}
@@ -308,6 +317,53 @@ func TestBackofficeProductRoles(t *testing.T) {
 	}
 	h.Lock = &acllock.Lock{Permissions: map[string]int{"AUTH_AUTH_SERVICE_SIGN_IN": 1}}
 	if _, err := h.AssignProductRole(whoAmICtx("ops", ""), req); status.Code(err) != codes.PermissionDenied {
+		t.Errorf("without the method in the lock: err = %v, want PermissionDenied", err)
+	}
+}
+
+// A role held in an organization is never given realm-wide: there it would
+// count in every organization, bounded by no organization's plan. A grant of
+// it written before is still revoked.
+func TestBackofficeProductRoles_AnOrgRoleNeedsTheOrganization(t *testing.T) {
+	h, m := prodHandler(t)
+	ops := whoAmICtx("ops", "")
+	for _, role := range []string{"viewer", "admin"} {
+		_, err := h.AssignProductRole(ops, &pb.ProductRoleReq{UserId: "carol", Product: "alpha", RoleKey: role})
+		if refusalCodeOf(err) != CodeProductRoleOrgHeld || status.Code(err) != codes.InvalidArgument {
+			t.Errorf("alpha's %s with no organization: err = %v, want %s", role, err, CodeProductRoleOrgHeld)
+		}
+	}
+	if len(m.written) != 0 {
+		t.Errorf("a refused grant wrote %v", m.written)
+	}
+	if _, err := h.AssignProductRole(ops, &pb.ProductRoleReq{UserId: "alice", OrgId: "org-a", Product: "alpha", RoleKey: "viewer"}); err != nil {
+		t.Errorf("alpha's viewer in org-a: %v", err)
+	}
+	m.grants = append(m.grants, &pb.ProductRoleGrantRow{Id: "g-old", UserId: "carol", Product: "alpha", RoleKey: "viewer"})
+	if _, err := h.RevokeProductRole(ops, &pb.ProductRoleReq{UserId: "carol", Product: "alpha", RoleKey: "viewer"}); err != nil || !slices.Equal(m.ended, []string{"g-old"}) {
+		t.Errorf("revoking one written before: err = %v, ended %v", err, m.ended)
+	}
+}
+
+// The backoffice ends grants it picked by their row ids — what an admin row
+// action sends; RevokeProductRole's (user, org, product, role) key is one a
+// page cannot stamp. Realm-wide only, gated by the endpoint ACL; an id no
+// longer live is skipped.
+func TestRevokeProductRoles_EndsTheGrantsPickedByID(t *testing.T) {
+	h, m := prodHandler(t)
+	m.grants = append(m.grants, &pb.ProductRoleGrantRow{Id: "g-2", UserId: "bob", Product: "alpha", RoleKey: "auditor"})
+	req := &pb.RevokeProductRolesReq{Ids: []string{"g-1", "g-2", "no-such-grant"}}
+	if _, err := h.RevokeProductRoles(whoAmICtx("alice", "org-a"), req); status.Code(err) != codes.PermissionDenied || len(m.ended) != 0 {
+		t.Errorf("from inside an organization: err = %v, ended %v, want PermissionDenied and nothing", err, m.ended)
+	}
+	if _, err := h.RevokeProductRoles(whoAmICtx("ops", ""), req); err != nil || !slices.Equal(m.ended, []string{"g-1", "g-2"}) {
+		t.Errorf("the backoffice: err = %v, ended %v, want g-1 and g-2", err, m.ended)
+	}
+	if _, err := h.RevokeProductRoles(whoAmICtx("ops", ""), req); err != nil || len(m.ended) != 2 {
+		t.Errorf("grants already ended: err = %v, ended %v, want them skipped", err, m.ended)
+	}
+	h.Lock = &acllock.Lock{Permissions: map[string]int{"AUTH_AUTH_SERVICE_SIGN_IN": 1}}
+	if _, err := h.RevokeProductRoles(whoAmICtx("ops", ""), req); status.Code(err) != codes.PermissionDenied {
 		t.Errorf("without the method in the lock: err = %v, want PermissionDenied", err)
 	}
 }

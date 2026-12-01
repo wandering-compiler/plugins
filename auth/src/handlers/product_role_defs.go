@@ -33,6 +33,8 @@ const identityRoleProduct = "*"
 
 // roleGrant is what one role grants: product → permission codes.
 type roleGrant struct {
+	// id — the definition's row; '' for a preset.
+	id        string
 	orgScoped bool
 	perms     map[string][]string
 	preset    bool
@@ -97,7 +99,7 @@ func (h *AuthServiceHandler) lookupRole(ctx context.Context, c *productRoleCatal
 	if def == nil {
 		return roleGrant{}, refusal(ctx, codes.InvalidArgument, "product_roles: the identity defines no such role", CodeProductRoleUnknown, "role_key", MsgProductRoleUnknown, nil)
 	}
-	return roleGrant{orgScoped: def.GetOrgScoped(), perms: decodeRolePermissions(def.GetPermissions()), orgID: def.GetOrgId(), name: def.GetName()}, nil
+	return roleGrant{id: def.GetId(), orgScoped: def.GetOrgScoped(), perms: decodeRolePermissions(def.GetPermissions()), orgID: def.GetOrgId(), name: def.GetName()}, nil
 }
 
 // encodeRolePermissions is the column form of a role's permissions:
@@ -299,6 +301,36 @@ func (h *AuthServiceHandler) RetireProductRole(ctx context.Context, req *pb.Reti
 	return h.retireRole(ctx, caller, "", req.GetKey())
 }
 
+// RetireProductRoles ends the backoffice's own roles picked by their ids
+// (ProductRoleInfo.id) — what an admin row action sends, where
+// RetireProductRole's key is one a page cannot stamp. Realm-wide only and
+// gated by the endpoint ACL, as RetireProductRole is. An id that is not a
+// live role of the backoffice — a preset, an organization's own, one retired
+// already — is skipped.
+func (h *AuthServiceHandler) RetireProductRoles(ctx context.Context, req *pb.RetireProductRolesReq) (*pb.ProductRoleChangeResp, error) {
+	caller, err := callerUserID(ctx)
+	if err != nil {
+		return nil, Unauthenticated(err)
+	}
+	if err := h.refuseProductRolesInsideOrg(ctx, "RetireProductRoles"); err != nil {
+		return nil, err
+	}
+	defs, err := productRoleDefs(ctx, h, "")
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range defs {
+		if d.GetOrgId() != "" || !slices.Contains(req.GetIds(), d.GetId()) {
+			continue
+		}
+		if _, err := h.Mutation.EndProductRoleDef(ctx, &pb.EndProductRoleDefReq{Id: d.GetId(), EndedBy: caller}); err != nil && status.Code(err) != codes.NotFound {
+			return nil, err
+		}
+	}
+	forgetProductRoleDefs(ctx, "")
+	return &pb.ProductRoleChangeResp{}, nil
+}
+
 // DefineOrgProductRole is the active organization's own role, held there:
 // every permission of it carried by a role the caller holds there (the
 // ceiling) — of the new definition and, for a live role, of the one it
@@ -400,17 +432,23 @@ func (h *AuthServiceHandler) defineRole(ctx context.Context, caller, orgID, key,
 	if err != nil {
 		return nil, err
 	}
+	var id string
 	if live != nil {
-		if _, err := h.Mutation.UpdateProductRoleDef(ctx, &pb.UpdateProductRoleDefReq{Id: live.GetId(), Name: name, OrgScoped: orgScoped, Permissions: encoded}); err != nil {
+		id = live.GetId()
+		if _, err := h.Mutation.UpdateProductRoleDef(ctx, &pb.UpdateProductRoleDefReq{Id: id, Name: name, OrgScoped: orgScoped, Permissions: encoded}); err != nil {
 			return nil, err
 		}
-	} else if _, err := h.Mutation.InsertProductRoleDef(ctx, &pb.InsertProductRoleDefReq{
-		OrgId: orgID, Key: key, Name: name, OrgScoped: orgScoped, Permissions: encoded, CreatedBy: caller,
-	}); err != nil {
-		return nil, err
+	} else {
+		inserted, err := h.Mutation.InsertProductRoleDef(ctx, &pb.InsertProductRoleDefReq{
+			OrgId: orgID, Key: key, Name: name, OrgScoped: orgScoped, Permissions: encoded, CreatedBy: caller,
+		})
+		if err != nil {
+			return nil, err
+		}
+		id = inserted.GetId()
 	}
 	forgetProductRoleDefs(ctx, orgID)
-	return &pb.ProductRoleDefResp{Role: roleInfo(identityRoleProduct, key, roleGrant{orgScoped: orgScoped, perms: perms, orgID: orgID, name: name})}, nil
+	return &pb.ProductRoleDefResp{Role: roleInfo(identityRoleProduct, key, roleGrant{id: id, orgScoped: orgScoped, perms: perms, orgID: orgID, name: name})}, nil
 }
 
 // retireRole ends the live role key defined in orgID ("" = the
@@ -451,7 +489,7 @@ func forgetProductRoleDefs(ctx context.Context, orgID string) {
 
 // roleInfo is a role as the catalogue lists it.
 func roleInfo(product, key string, r roleGrant) *pb.ProductRoleInfo {
-	info := &pb.ProductRoleInfo{Product: product, Key: key, Name: r.name, OrgScoped: r.orgScoped, Preset: r.preset, OrgId: r.orgID}
+	info := &pb.ProductRoleInfo{Id: r.id, Product: product, Key: key, Name: r.name, OrgScoped: r.orgScoped, Preset: r.preset, OrgId: r.orgID}
 	if r.preset {
 		info.Permissions = append([]string{}, r.perms[product]...)
 		return info

@@ -296,12 +296,14 @@ const (
 	// sign_up_confirmation code, no provider's email_verified).
 	CodeSignUpEmailProofRequired = "SIGNUP_EMAIL_PROOF_REQUIRED"
 	// product_roles: a product or a role the catalogue does not name; an
-	// org-held grant of a role the product holds realm-wide only; a grant
+	// org-held grant of a role the product holds realm-wide only; a
+	// realm-wide grant of a role held in an organization only; a grant
 	// above what the caller holds; one for someone outside the organization;
 	// the backoffice's calls from inside an organization.
 	CodeProductUnknown        = "PRODUCT_UNKNOWN"
 	CodeProductRoleUnknown    = "PRODUCT_ROLE_UNKNOWN"
 	CodeProductRoleRealmHeld  = "PRODUCT_ROLE_REALM_HELD"
+	CodeProductRoleOrgHeld    = "PRODUCT_ROLE_ORG_HELD"
 	CodeProductRoleAbove      = "PRODUCT_ROLE_ABOVE_CALLER"
 	CodeProductRoleNotMember  = "PRODUCT_ROLE_NOT_MEMBER"
 	CodeProductRolesRealmOnly = "PRODUCT_ROLES_REALM_ONLY"
@@ -567,6 +569,7 @@ const (
 	MsgProductUnknown              = "There is no such product."
 	MsgProductRoleUnknown          = "The product has no such role."
 	MsgProductRoleRealmHeld        = "This role is held across the whole platform, not in one organization."
+	MsgProductRoleOrgHeld          = "This role is held in an organization. Choose the organization."
 	MsgProductRoleAbove            = "You can only give a role that your own role includes."
 	MsgProductRoleNotMember        = "This person is not a member of the organization."
 	MsgProductRolesRealmOnly       = "This is managed by the platform, not from inside an organization."
