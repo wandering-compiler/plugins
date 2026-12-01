@@ -18,7 +18,7 @@ import (
 // operator from outside the organization (a backoffice admin) has no kind to
 // pass on, and the bot then has none, as before.
 func init() {
-	kindOfBot = func(ctx context.Context, h *AuthServiceHandler, operatorID, orgID string, req *pb.CreateBotReq) (func(*pb.AddOrgMembershipReq), error) {
+	kindOfBot = func(ctx context.Context, h *AuthServiceHandler, operatorID, orgID string, req *pb.CreateBotReq) (membershipWrite, error) {
 		kind := req.GetKind()
 		table, err := h.audienceTable()
 		if err != nil {
@@ -50,6 +50,6 @@ func init() {
 				kind = m.GetMembershipKind()
 			}
 		}
-		return func(add *pb.AddOrgMembershipReq) { add.Kind = kind }, nil
+		return func(m any) { m.(*pb.AddOrgMembershipReq).Kind = kind }, nil
 	}
 }
