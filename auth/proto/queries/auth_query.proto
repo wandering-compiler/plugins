@@ -2035,6 +2035,10 @@ message ProductRoleGrantRow {
   string granted_by = 6 [(w17.field) = { null: true }];
   google.protobuf.Timestamp granted_at = 7;
 }
+message GetProductRoleGrantReq {
+  option (w17.contrib.plugin_feature) = "product_roles";
+  string id = 1 [(w17.field) = { type: UUID }];
+}
 message ListOrgProductRoleGrantRowsReq {
   option (w17.contrib.plugin_feature) = "product_roles";
   string org_id = 1 [(w17.field) = { type: UUID }];
@@ -4628,6 +4632,19 @@ service AuthQuery {
           "FROM @module.ProductRoleGrant g "
           "WHERE g.user_id = :user_id AND g.ended_at IS NULL "
           "ORDER BY g.product ASC, g.role_key ASC"
+      }
+    };
+  }
+  // GetProductRoleGrant — one live grant, by its row id.
+  rpc GetProductRoleGrant(GetProductRoleGrantReq) returns (ProductRoleGrantRow) {
+    option (w17.contrib.plugin_feature_rpc) = "product_roles";
+    option (w17.db.method) = {
+      ops: {
+        name: "main"
+        dql:
+          "SELECT g.id AS id, g.user_id AS user_id, g.org_id AS org_id, g.product AS product, g.role_key AS role_key, g.granted_by AS granted_by, g.granted_at AS granted_at "
+          "FROM @module.ProductRoleGrant g "
+          "WHERE g.id = :id AND g.ended_at IS NULL"
       }
     };
   }

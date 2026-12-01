@@ -1705,6 +1705,9 @@ message ProductRoleInfo {
   // org_id — the organization that defined it; '' for a preset or the
   // backoffice's.
   string org_id = 7;
+  // id — the definition's row, what RetireProductRoles picks; '' for a
+  // preset.
+  string id = 8;
 }
 message ListProductRolesReq {
   option (w17.contrib.plugin_feature) = "product_roles";
@@ -1814,6 +1817,19 @@ message ListProductRoleGrantsReq {
   string user_id = 2 [(w17.field) = { type: UUID, blank: true }];
   string product = 3 [(w17.field) = { type: CHAR, max_len: 64, blank: true }];
 }
+// RevokeProductRolesReq — the backoffice ending grants it picked by their row
+// ids (ProductRoleGrantInfo.id): the shape an admin row action sends.
+message RevokeProductRolesReq {
+  option (w17.contrib.plugin_feature) = "product_roles";
+  repeated string ids = 1 [(w17.field) = { type: UUID }];
+}
+// RetireProductRolesReq — the backoffice retiring its own roles it picked by
+// their ids (ProductRoleInfo.id): the shape an admin row action sends.
+message RetireProductRolesReq {
+  option (w17.contrib.plugin_feature) = "product_roles";
+  repeated string ids = 1 [(w17.field) = { type: UUID }];
+}
+
 message ProductRoleReq {
   option (w17.contrib.plugin_feature) = "product_roles";
   string user_id  = 1 [(w17.field) = { type: UUID }];
@@ -2742,6 +2758,11 @@ service AuthService {
   rpc RetireProductRole(RetireProductRoleReq) returns (ProductRoleChangeResp) {
     option (w17.contrib.plugin_feature_rpc) = "product_roles";
   }
+  // RetireProductRoles — the backoffice's own roles picked by their ids,
+  // retired (realm-wide, the endpoint ACL gates it; bind it as a row action).
+  rpc RetireProductRoles(RetireProductRolesReq) returns (ProductRoleChangeResp) {
+    option (w17.contrib.plugin_feature_rpc) = "product_roles";
+  }
   rpc DefineOrgProductRole(DefineOrgProductRoleReq) returns (ProductRoleDefResp) {
     option (w17.contrib.plugin_feature_rpc) = "product_roles";
   }
@@ -2764,6 +2785,11 @@ service AuthService {
     option (w17.contrib.plugin_feature_rpc) = "product_roles";
   }
   rpc RevokeProductRole(ProductRoleReq) returns (ProductRoleChangeResp) {
+    option (w17.contrib.plugin_feature_rpc) = "product_roles";
+  }
+  // RevokeProductRoles — the grants picked by their row ids, ended
+  // (realm-wide, the endpoint ACL gates it; bind it as a row action).
+  rpc RevokeProductRoles(RevokeProductRolesReq) returns (ProductRoleChangeResp) {
     option (w17.contrib.plugin_feature_rpc) = "product_roles";
   }
 

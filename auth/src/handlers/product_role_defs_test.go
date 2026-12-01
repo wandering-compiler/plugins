@@ -224,3 +224,37 @@ func TestDefineOrgProductRole_RedefiningIsHeldToTheLiveRoleToo(t *testing.T) {
 		t.Errorf("redefining a role within the ceiling: %v", err)
 	}
 }
+
+// The backoffice retires its own roles it picked by their ids
+// (ProductRoleInfo.id) — what an admin row action sends. A preset, an
+// organization's own role and an id no longer live are skipped; realm-wide
+// only, gated by the endpoint ACL.
+func TestRetireProductRoles_RetiresTheRolesPickedByID(t *testing.T) {
+	h, m := defsHandler(t)
+	ops := whoAmICtx("ops", "")
+	def, err := h.DefineProductRole(ops, &pb.DefineProductRoleReq{Key: "reader", Name: "Reader", OrgScoped: true, Permissions: []string{"alpha:notes.NoteQuery.GetNote"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := def.GetRole().GetId()
+	if id == "" {
+		t.Fatal("a defined role is answered without its id")
+	}
+	m.defs = append(m.defs, &pb.ProductRoleDefRow{Id: "org-own", OrgId: "org-a", Key: "mine", OrgScoped: true})
+	listed, err := h.ListProductRoles(ops, &pb.ListProductRolesReq{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range listed.GetRoles() {
+		if r.GetPreset() == (r.GetId() != "") {
+			t.Errorf("role %s/%s: preset %v, id %q — a definition carries its id, a preset none", r.GetProduct(), r.GetKey(), r.GetPreset(), r.GetId())
+		}
+	}
+	req := &pb.RetireProductRolesReq{Ids: []string{id, "org-own", "no-such-role"}}
+	if _, err := h.RetireProductRoles(whoAmICtx("ops", "org-a"), req); status.Code(err) != codes.PermissionDenied || len(m.defs) != 2 {
+		t.Errorf("from inside an organization: err = %v, defs %v, want PermissionDenied and nothing retired", err, m.defs)
+	}
+	if _, err := h.RetireProductRoles(ops, req); err != nil || len(m.defs) != 1 || m.defs[0].GetId() != "org-own" {
+		t.Errorf("the backoffice: err = %v, defs %v, want only the organization's own left", err, m.defs)
+	}
+}
