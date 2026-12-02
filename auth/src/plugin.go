@@ -102,6 +102,9 @@ func RegisterPlugin(cfg *gen.EnvConfig, registry gen.HandlerRegistry, clients ge
 		OrgInviteTTLHours:       cfg.OrgInviteTtlHours,
 		AccountSetupTTLHours:    cfg.AccountSetupTtlHours,
 		AccountSetupURL:         cfg.AccountSetupURL,
+		// backoffice_invites with invite_accept_from_list: no link for an
+		// invitation of an existing account.
+		HideAccountInviteLink: cfg.BackofficeInviteHideAccountLink,
 
 		SignUpAllowlist:              cfg.SignUpAllowlist,
 		SignUpConfirmationTTLSeconds: cfg.SignUpConfirmationTtlSeconds,

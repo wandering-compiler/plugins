@@ -58,6 +58,8 @@ It covers plugin version 0.1.0-rc.58 and the unreleased changes in `changes/`.
 | `invite_accept_from_list` | off | `org_invite` | — |
 | `invite_accept_at_signup` | off | `org_invite` | — |
 | `backoffice_invites` | off | `org_invite` | — |
+| `backoffice_members` | off | `org_membership`, `rbac`, `authenticate_turnkey` | — |
+| `backoffice_organizations` | off | `org_membership` | — |
 | `marketing_consent` | off | `authenticate_turnkey` | — |
 | `password_change` | off | — | — |
 | `step_up` | off | — | — |
@@ -71,6 +73,7 @@ It covers plugin version 0.1.0-rc.58 and the unreleased changes in `changes/`.
 | `admin_sign_ins` | off | `user_admin` | — |
 | `admin_devices` | off | `user_admin` | — |
 | `admin_accounts` | off | `user_admin`, `rbac`, `authenticate_turnkey` | — |
+| `admin_realm_roles` | off | `admin_accounts`, `user_admin`, `rbac` | — |
 | `admin_mfa` | off | `user_admin`, `two_factor` | — |
 | `my_sign_ins` | off | `authenticate_turnkey` | — |
 | `org_members_rest` | off | `org_membership`, `org_invite` | — |
@@ -1287,6 +1290,27 @@ A user with organizations names one for an MCP grant; a user with none grants wi
 | admin_accounts/named-organization | The account, its membership and its role grant MUST be in the organization the request names, not the operator's active one; a realm without organizations grants the role realm-wide and refuses a named organization. | Security | `TestCreateAccount_InTheNamedOrganizationWithASetupLink`, `TestCreateAccount_ARealmWithoutOrganizations`, `TestBotOrgIn_TheNamedOrganizationWins`, `TestIssueServiceAccountToken_AnAccountOfNoOrganization` |
 | admin_accounts/create-atomic | The account, its membership, its grant and its link MUST commit together or not at all. | Consistency & concurrency | none (one `inTx`; a live test would fail the link write and show no account is left). |
 
+### admin_realm_roles
+
+**Purpose.** The admin gives and takes a realm-wide role of an existing account, from the Users page, under the rules the admin creates accounts by.
+
+**Adds**
+- Service methods: `AssignRealmRole` and `RevokeRealmRole` (`RealmRoleReq`: the picked accounts' `ids`, the role's `name`; `RealmRoleResp.changed`). Bound by the admin page only; no REST route.
+- Query: `GetRoleByName` (the live role of that name; the catalogue is paged and an organization's own roles share it).
+- Admin actions: Users "Give role" and "Take role" on the detail, with a role picker over the Roles page, each gated by the preset's own `feature:`. The picker offers every role (a picker takes no fixed filter); the method refuses the ones it does not give.
+- Errors: `REALM_ROLE_UNKNOWN`, `REALM_ROLE_ORG_HELD`, `REALM_ROLE_FOR_MACHINES` (400), `REALM_ROLE_NO_ACCOUNT` (404), `REALM_ROLE_ACCOUNT` (412); with the shared `ROLE_ABOVE_CALLER`, `SESSION_REQUIRED`, `EMPTY_SELECTION`, `LAST_ADMIN`.
+- Events: `UserRoleAssigned`, `UserRoleRevoked` (AuthMutation.AssignRoleToUser / RevokeRoleFromUser; the revocation records the operator as `revoked_by`).
+
+**Requires / conflicts / combined files.** Requires `admin_accounts` (its gate, `adminAccountsGate`, and the ceiling), `user_admin` (the Users page, `LockUsers`, the erased column) and `rbac`. Go file: `handlers/admin_realm_roles.go`. No migration.
+
+| id | invariant | category | proof |
+|---|---|---|---|
+| admin_realm_roles/realm-wide-only | Both methods MUST act only under the endpoint ACL, only for a signed-in person (never an API token), and from inside an organization only for a caller holding the method realm-wide. A refusal MUST write nothing. | Security | `TestRealmRoles_Refusals` |
+| admin_realm_roles/session-realm-held-realm-wide | Only a live session-realm role held realm-wide MUST be given or taken: a role held in an organization (`org_scoped`, or an organization's own) MUST be refused (`REALM_ROLE_ORG_HELD`) — realm-wide it would count in every organization — and so MUST an API-realm role (`REALM_ROLE_FOR_MACHINES`). The grant MUST be written with no organization. | Security | `TestRealmRoles_Refusals`, `TestAssignRealmRole_GivesAndTakesARealmWideRole` |
+| admin_realm_roles/ceiling | Giving and taking MUST be refused for a role carrying anything the operator does not hold (`ROLE_ABOVE_CALLER`), the check `CreateAccount` makes. | Security | `TestRealmRoles_Refusals` |
+| admin_realm_roles/accounts | A role MUST NOT be given to an unknown, an erased or a machine account; one refused account MUST refuse the whole call before anything is written. An account already holding the role, or not holding it, MUST be left as it is. | Security | `TestRealmRoles_Refusals`, `TestAssignRealmRole_GivesAndTakesARealmWideRole` |
+| admin_realm_roles/last-admin | Taking a wildcard role MUST be refused (`LAST_ADMIN`) when no active account would be left holding a wildcard role, read again under a lock on the holders' rows (in id order) in the transaction that ends the grants. | Consistency & concurrency | `TestRevokeRealmRole_NeverTheLastWildcardHolder` (unit (mock) only: a live test would race two operators taking the role from each other) |
+
 ### admin_mfa
 
 **Purpose.** The way back for a person who lost both the phone and the recovery codes. With every sign-in challenged, the authenticator is the only proof such an account accepts. The `Authenticators` admin page lists every enrolment (never the seed), and its `Reset` action ends the selected live authenticators and the accounts' unused recovery codes, as `DisableTotp` does — `TotpDisabled` carries the operator's device. The next sign-in falls back to the mailed code, and the person sets up a new authenticator.
@@ -1492,7 +1516,9 @@ A user with organizations names one for an MCP grant; a user with none grants wi
 - Business RPCs: `InviteToOrgAdmin` (an `InviteToOrgReq` whose `org` names the organization by its slug), `RevokeOrgInvites` (invitation ids, any organizations).
 - Query: `ListOrgInvitesAdmin` (every organization's pending invitations, the organization's name beside its id).
 - REST: `POST /auth/admin/invites`, `POST /auth/admin/invites/withdraw`. Bearer token; neither is `public` or `failed_only`.
-- Admin page `OrgInvites`: the list, an "Invite to an organization" action with an organization picker that shows the link once, and "Withdraw" over picked rows.
+- Admin page `OrgInvites`: the list, an "Invite to an organization" action with an organization picker (and, with `user_admin`, an account picker) that shows the link once, and "Withdraw" over picked rows.
+- `InviteToOrgReq.user_id`: `InviteToOrgAdmin` invites an existing account, bound to its current address; exactly one of `email` and `user_id`. Errors `INVITE_EMAIL_OR_ACCOUNT` (400; also `InviteToOrg` naming an account), `INVITE_ACCOUNT_UNKNOWN` (404), `INVITE_ACCOUNT_DISABLED`, `INVITE_ACCOUNT_MACHINE` (412).
+- Env `backoffice_invite_hide_account_link` (false): with `invite_accept_from_list`, an invitation bound to an account answers no link.
 
 **Requires / conflicts / combined files.** Requires `org_invite`. Go file: `handlers/org_invite_backoffice.go`. `InviteToOrgAdmin` runs `org_invite`'s own path (`inviteInto`): the role ceiling and its snapshot, the kind rule (`membership_kinds`), the one-pending-per-address and already-a-member rules, the product roles (`product_roles`). They are methods of their own rather than a mode of `InviteToOrg` because a project's default role commonly grants `AuthService.*` to every account: a realm path through `InviteToOrg` would let anyone invite themselves into any organization. Exclude these two from such a role, as the plan methods are.
 
@@ -1501,10 +1527,53 @@ A user with organizations names one for an MCP grant; a user with none grants wi
 | backoffice_invites/realm-only-acl-gated | `InviteToOrgAdmin` and `RevokeOrgInvites` MUST act realm-wide: from inside an organization only for a caller holding the method realm-wide, and only when the endpoint ACL gates the method (it is in the lock); otherwise PermissionDenied with nothing written or closed. | Security | `TestInviteToOrgAdmin_TheBackofficeInvitesIntoTheNamedOrganization`, `TestRevokeOrgInvites_TheBackofficeWithdrawsAcrossOrganizations` |
 | backoffice_invites/named-organization | `InviteToOrgAdmin` MUST invite into the live organization its request names by slug (NotFound for none, InvalidArgument for no name), under that organization's lock, and MUST store the invitation there; `InviteToOrg` MUST stay in the active organization whatever `org` says. | Security | `TestInviteToOrgAdmin_TheBackofficeInvitesIntoTheNamedOrganization`, `TestInviteToOrg_StaysInTheActiveOrganization` |
 | backoffice_invites/ceiling | `InviteToOrgAdmin` MUST refuse a role above the caller's ceiling (`ROLE_ABOVE_CALLER`), as `InviteToOrg` does. `RevokeOrgInvites` MUST hold every named invitation to the ceiling in its own organization before it closes any: one above the caller refuses the whole call (`INVITE_ABOVE_CALLER`) with nothing closed. | Security | `TestBackofficeInvites_HeldToTheRoleCeiling` |
+| backoffice_invites/an-existing-account | `InviteToOrgAdmin` naming `user_id` MUST bind the invitation to the account's current address, and MUST refuse, with nothing written, both `email` and `user_id` (`INVITE_EMAIL_OR_ACCOUNT`), an unknown account, a disabled or erased one and a machine account. `InviteToOrg` MUST refuse `user_id` rather than make an open invitation of it. | Security | `TestInviteToOrgAdmin_AnExistingAccount` |
+| backoffice_invites/hidden-account-link | With `backoffice_invite_hide_account_link` and `invite_accept_from_list`, an invitation bound to an account MUST be written and MUST answer no token; an invitation to an address, and any without `invite_accept_from_list` (the link is then the only way to accept), MUST answer it. | Security | `TestInviteToOrgAdmin_HidesTheLinkOfAnAccountsInvitation` |
 | backoffice_invites/withdraw-in-place | `RevokeOrgInvites` MUST close each invitation in its own organization (`org_id` in the statement), recording the operator, never delete it; an id no longer pending, or closed since it was read, MUST be skipped. | Consistency & concurrency | `TestRevokeOrgInvites_TheBackofficeWithdrawsAcrossOrganizations` |
 
 **Gaps / suspected defects**
 1. `RevokeOrgInvites` closes each invitation in its own statement, not in one transaction: a failure part way leaves the earlier ones closed. Running it again closes the rest (closed ones are skipped).
+2. An invitation bound to an account is bound to the address the account had when it was made: an account whose address changes before it accepts no longer finds it in its list, and its link is refused for the other address.
+
+### backoffice_members
+
+**Purpose.** The backoffice makes an existing account a member of any organization directly, without an invitation.
+
+**Adds**
+- Business RPC `AddOrgMemberAdmin` (`org` by its slug, `user_id`, `role`; answers `membership_id`). Bound by the admin page only; no REST route.
+- Admin action: OrgMemberships "Add member" (organization picker, account picker with `user_admin`, role picker over the Roles page), gated by the preset's own `feature:`.
+- Errors `MEMBER_ACCOUNT_UNKNOWN` (404), `MEMBER_ACCOUNT_DISABLED`, `MEMBER_ACCOUNT_MACHINE` (412), `ALREADY_MEMBER` (409); with `ORGANIZATION_REQUIRED`, `ORGANIZATION_UNKNOWN`, the catalogue's `UNKNOWN_ORG_ROLE` / `ROLE_NOT_ORG_SCOPED` / `ROLE_IS_FOR_BOTS` and `ROLE_ABOVE_CALLER`.
+- Events: `OrgMembershipAdded`, `UserRoleAssigned` (the mutations an acceptance writes through).
+
+**Requires / conflicts / combined files.** Requires `org_membership`, `rbac`, `authenticate_turnkey`. Go file: `handlers/org_members_backoffice.go`. No migration. Like the backoffice's invitations it is a method of its own: exclude it from a default role that grants `AuthService.*` to every account.
+
+| id | invariant | category | proof |
+|---|---|---|---|
+| backoffice_members/realm-only-acl-gated | `AddOrgMemberAdmin` MUST act realm-wide: from inside an organization only for a caller holding the method realm-wide, and only when the endpoint ACL gates it; otherwise PermissionDenied with nothing written. | Security | `TestAddOrgMemberAdmin_Refusals` |
+| backoffice_members/named-organization | The membership and the role grant MUST be written in the live organization the request names by slug, the grant scoped to it, under that organization's lock and in its transaction. | Security | `TestAddOrgMemberAdmin_TheNamedOrganizationWithTheRoleThere` |
+| backoffice_members/ceiling | The role MUST be one the organization's catalogue offers to a person (as an invitation's) and within the operator's ceiling, read under the lock (`ROLE_ABOVE_CALLER`). | Security | `TestAddOrgMemberAdmin_Refusals` |
+| backoffice_members/accounts | An unknown, disabled, erased or machine account, and a live member (also one whose membership started after the check: the unique index), MUST be refused with nothing written. | Security | `TestAddOrgMemberAdmin_Refusals` |
+
+**Gaps / suspected defects**
+1. The membership has no kind (`membership_kinds`): an audience gateway that admits only memberships of a kind does not admit it. Invite with a kind instead where that matters.
+
+### backoffice_organizations
+
+**Purpose.** The backoffice creates an organization from the admin.
+
+**Adds**
+- Business RPC `CreateOrganizationAdmin` (`slug`, `name`, `kind`; answers `id`, `slug`). Bound by the admin page only; no REST route.
+- Admin action: Organizations "Create organization" (`target: page`), gated by the preset's own `feature:`. An action rather than the page's `create`: a preset page's slots cannot be gated by a feature, and a `create` would add a route and a permission to every activation with `org_membership`.
+- Errors `ORGANIZATION_SLUG_INVALID`, `ORGANIZATION_NAME_MISSING` (400), `ORGANIZATION_SLUG_TAKEN` (409).
+- Event: `OrganizationCreated` (AuthMutation.CreateOrganization).
+
+**Requires / conflicts / combined files.** Requires `org_membership`. Go file: `handlers/org_create_backoffice.go`. No migration.
+
+| id | invariant | category | proof |
+|---|---|---|---|
+| backoffice_organizations/realm-only-acl-gated | `CreateOrganizationAdmin` MUST act realm-wide: from inside an organization only for a caller holding the method realm-wide, and only when the endpoint ACL gates it; otherwise PermissionDenied with nothing written. | Security | `TestCreateOrganizationAdmin_Refusals` |
+| backoffice_organizations/slug | The slug MUST be lowercase letters and digits joined by single hyphens, at most 64 characters (`ORGANIZATION_SLUG_INVALID`), and the name not blank, before anything is written; a slug a live organization holds MUST be refused as AlreadyExists (`ORGANIZATION_SLUG_TAKEN`). | Security | `TestCreateOrganizationAdmin_Refusals` |
+| backoffice_organizations/no-member | The organization MUST be written by `AuthMutation.CreateOrganization` (OrganizationCreated) and nobody MUST become its member. | Consistency & concurrency | `TestCreateOrganizationAdmin_CreatesItWithNoMember` |
 
 ### invite_accept_at_signup
 
@@ -1579,7 +1648,7 @@ Cell codes (row × column, upper triangle; the relation is symmetric unless the 
 | **pc** | | | | | | | | | | | | | | | — | G | · |
 | **sa** | | | | | | | | | | | | | | | | — | R T |
 
-`tenant_scope` (**ts**) was retired in rc.57 and its column and row are gone. The matrix covers the features above; those added since (`org_hosts` … `named_product_plans`, `backoffice_invites`, `teams`, `bot_roles`, `org_roles`, `membership_kinds`, `org_packages`, `oauth_server`) state their interactions in their own sections and in the interaction tables below.
+`tenant_scope` (**ts**) was retired in rc.57 and its column and row are gone. The matrix covers the features above; those added since (`org_hosts` … `named_product_plans`, `backoffice_invites`, `backoffice_members`, `backoffice_organizations`, `admin_realm_roles`, `teams`, `bot_roles`, `org_roles`, `membership_kinds`, `org_packages`, `oauth_server`) state their interactions in their own sections and in the interaction tables below.
 
 `admin_sign_ins` and `admin_devices` are left out of the matrix: each gates one admin page and requires `user_admin` (**R** with **ua**), and touches nothing else.
 
