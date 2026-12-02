@@ -1138,6 +1138,15 @@ message InviteToOrgReq {
   // catalogue and the plan again: one that left either refuses it, and the
   // invitation stays unspent for the inviter to replace. Empty = none.
   repeated ProductRoleRef product_roles = 6 [(w17.contrib.plugin_feature_field) = "product_roles"];
+  // user_id — the backoffice inviting an EXISTING account (InviteToOrgAdmin
+  // only; InviteToOrg refuses it): the invitation is bound to the account's
+  // current address, which the request then leaves empty — exactly one of
+  // email and user_id. A disabled or erased account and a machine account are
+  // refused.
+  string user_id = 7 [
+    (w17.field) = { type: UUID, blank: true },
+    (w17.contrib.plugin_feature_field) = "backoffice_invites"
+  ];
 }
 message InviteToOrgResp {
   option (w17.contrib.plugin_feature) = "org_invite";
@@ -1214,6 +1223,24 @@ message RevokeOrgInvitesResp {
   option (w17.contrib.plugin_feature) = "backoffice_invites";
   // How many were withdrawn; an id already accepted or closed counts none.
   int32 revoked = 1;
+}
+
+// AddOrgMemberAdminReq — the backoffice making an existing account a member
+// of the organization it names, with a role held there, without an
+// invitation (backoffice_members).
+message AddOrgMemberAdminReq {
+  option (w17.contrib.plugin_feature) = "backoffice_members";
+  // The organization's slug.
+  string org = 1 [(w17.field) = { type: SLUG, max_len: 64 }];
+  // The account: a person's, neither disabled nor erased.
+  string user_id = 2 [(w17.field) = { type: UUID }];
+  // A Role.name the organization's catalogue offers (as an invitation's
+  // role), held to the operator's ceiling.
+  string role = 3 [(w17.field) = { type: SLUG, max_len: 100 }];
+}
+message AddOrgMemberAdminResp {
+  option (w17.contrib.plugin_feature) = "backoffice_members";
+  string membership_id = 1 [(w17.field) = { type: UUID }];
 }
 
 // MyInvite — an invitation addressed to the CALLER, named by the
@@ -2648,6 +2675,17 @@ service AuthService {
     option (w17.contrib.plugin_feature_rpc) = "backoffice_invites";
   }
 
+  // AddOrgMemberAdmin — the backoffice making an existing account a member of
+  // the organization the request names by its slug (`org`), with the role it
+  // names granted there: no invitation, no link. Realm-wide, gated by the
+  // endpoint ACL, held to the role ceiling and taken under the organization's
+  // lock, as InviteToOrgAdmin; the membership emits OrgMembershipAdded. A
+  // disabled, erased or machine account, and one already a member, are
+  // refused. Gated backoffice_members.
+  rpc AddOrgMemberAdmin(AddOrgMemberAdminReq) returns (AddOrgMemberAdminResp) {
+    option (w17.contrib.plugin_feature_rpc) = "backoffice_members";
+  }
+
   // ListMyInvites — invitations addressed to the CALLER, in every org.
   // Not scoped to an active org, and could not be: the point is that the
   // caller is not a member of those organizations yet.
@@ -2983,6 +3021,37 @@ service AuthService {
   rpc IssueServiceAccountToken(IssueServiceAccountTokenReq) returns (IssueServiceAccountTokenResp) {
     option (w17.contrib.plugin_feature_rpc) = "admin_accounts";
   }
+  // AssignRealmRole — the Users page's "Give role": the session-realm role the
+  // request names, granted realm-wide to each picked account (AuthMutation.
+  // AssignRoleToUser, UserRoleAssigned). Realm-wide and under the endpoint
+  // ACL as CreateAccount, for a signed-in person, held to the operator's
+  // ceiling. Refuses a role held in an organization (org_scoped, or an
+  // organization's own), an API-realm role, an erased and a machine account;
+  // an account already holding the role is left as it is. Gated
+  // admin_realm_roles.
+  rpc AssignRealmRole(RealmRoleReq) returns (RealmRoleResp) {
+    option (w17.contrib.plugin_feature_rpc) = "admin_realm_roles";
+  }
+  // RevokeRealmRole — the Users page's "Take role": the realm-wide grant of
+  // the role ended for each picked account (AuthMutation.RevokeRoleFromUser,
+  // the operator recorded as revoked_by, UserRoleRevoked). The same gate,
+  // ceiling and roles as AssignRealmRole; refuses ending the last grant of a
+  // wildcard role that leaves the realm with no active account able to
+  // administer it (LAST_ADMIN), checked under a lock on those accounts. An
+  // account not holding it is skipped. Gated admin_realm_roles.
+  rpc RevokeRealmRole(RealmRoleReq) returns (RealmRoleResp) {
+    option (w17.contrib.plugin_feature_rpc) = "admin_realm_roles";
+  }
+  // CreateOrganizationAdmin — the Organizations page's "Create organization":
+  // AuthMutation.CreateOrganization (OrganizationCreated) for an operator
+  // acting realm-wide, under the endpoint ACL. Nobody becomes a member: add
+  // members or invite them afterwards. Refuses a slug that is not lowercase
+  // letters, digits and single hyphens (ORGANIZATION_SLUG_INVALID) and one a
+  // live organization holds (ORGANIZATION_SLUG_TAKEN, AlreadyExists). Gated
+  // backoffice_organizations.
+  rpc CreateOrganizationAdmin(CreateOrganizationAdminReq) returns (CreateOrganizationAdminResp) {
+    option (w17.contrib.plugin_feature_rpc) = "backoffice_organizations";
+  }
 }
 
 // ── password_reset / email_verification business messages ───────
@@ -3301,4 +3370,34 @@ message IssueServiceAccountTokenResp {
   string token_id = 2 [(w17.field) = { type: UUID }];
   google.protobuf.Timestamp expires_at = 3 [(w17.field) = { type: DATETIME }];
   bool bearer = 4;
+}
+
+// RealmRoleReq — the accounts picked on the Users page (`ids`, the shape an
+// admin action sends) and the session-realm role given or taken realm-wide
+// (admin_realm_roles).
+message RealmRoleReq {
+  option (w17.contrib.plugin_feature) = "admin_realm_roles";
+  repeated string ids = 1 [(w17.field) = { type: UUID }];
+  string role = 2 [(w17.field) = { type: SLUG, max_len: 100 }];
+}
+message RealmRoleResp {
+  option (w17.contrib.plugin_feature) = "admin_realm_roles";
+  // How many accounts it changed; one already as asked counts none.
+  int32 changed = 1;
+}
+
+// CreateOrganizationAdminReq — the backoffice's new organization
+// (backoffice_organizations).
+message CreateOrganizationAdminReq {
+  option (w17.contrib.plugin_feature) = "backoffice_organizations";
+  string slug = 1 [(w17.field) = { type: SLUG, max_len: 64 }];
+  string name = 2 [(w17.field) = { type: CHAR, max_len: 128 }];
+  // kind groups the organization for a picker ("private", "company", …);
+  // free-form, as Organization.kind.
+  string kind = 3 [(w17.field) = { type: CHAR, max_len: 32, blank: true }];
+}
+message CreateOrganizationAdminResp {
+  option (w17.contrib.plugin_feature) = "backoffice_organizations";
+  string id = 1 [(w17.field) = { type: UUID }];
+  string slug = 2 [(w17.field) = { type: SLUG, max_len: 64 }];
 }

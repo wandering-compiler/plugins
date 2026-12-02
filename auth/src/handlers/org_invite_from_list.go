@@ -11,6 +11,8 @@ import (
 
 // Staged with `invite_accept_from_list` (requires org_invite).
 
+func init() { inviteAcceptFromListStaged = true }
+
 // AcceptMyOrgInvite joins the caller from their own list (ListMyInvites),
 // without the link — the GitHub way: register first, accept later.
 //

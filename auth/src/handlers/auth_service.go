@@ -286,6 +286,12 @@ type AuthServiceHandler struct {
 	AccountSetupTTLHours int
 	AccountSetupURL      string
 
+	// HideAccountInviteLink: InviteToOrgAdmin answers no link for an
+	// invitation bound to an existing account, which its owner accepts from
+	// their own list (backoffice_invites with invite_accept_from_list;
+	// backoffice_invite_hide_account_link).
+	HideAccountInviteLink bool
+
 	// APITokenDefaultTTLHours is the lifetime of an API token minted without
 	// an explicit expires_at (api_token_default_ttl_hours). 0 = never expires;
 	// negative falls back to the 90-day default. See apiTokenExpiry.

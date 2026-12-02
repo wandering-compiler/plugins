@@ -417,6 +417,17 @@ var (
 	kindOfClaim  func(claimed *pb.ConsumeOrgInviteByTokenResp, add *pb.AddOrgMembershipReq)
 )
 
+// refuseAccountInvite refuses an invitation of an existing account
+// (InviteToOrgReq.user_id) made through InviteToOrg: only the backoffice
+// invites an account (InviteToOrgAdmin). Set by org_invite_backoffice.go, nil
+// without backoffice_invites — where the field does not exist.
+var refuseAccountInvite func(ctx context.Context, req *pb.InviteToOrgReq) error
+
+// inviteAcceptFromListStaged is set by org_invite_from_list.go's init: an
+// invitation bound to an address can be accepted from its owner's own list,
+// without the link (backoffice_invite_hide_account_link reads it).
+var inviteAcceptFromListStaged bool
+
 // inviteProductRoles carries the products' roles an invitation gives into
 // the rows it writes and the summaries it shows (product_roles_invite.go);
 // nil without product_roles.
@@ -446,6 +457,11 @@ func (h *AuthServiceHandler) InviteToOrg(ctx context.Context, req *pb.InviteToOr
 	inviter, err := callerUserID(ctx)
 	if err != nil {
 		return nil, Unauthenticated(err)
+	}
+	if refuseAccountInvite != nil {
+		if err := refuseAccountInvite(ctx, req); err != nil {
+			return nil, err
+		}
 	}
 	orgID, err := activeOrgID(ctx)
 	if err != nil {

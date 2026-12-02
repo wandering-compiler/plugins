@@ -538,6 +538,13 @@ message GetRoleReq {
   option (w17.contrib.plugin_feature) = "rbac";
   string id = 1;
 }
+// GetRoleByNameReq — the live role of that name (admin_realm_roles): the
+// catalogue is paged, and an organization's own roles (org_roles) share it, so
+// the first page of ListRoles is not where a name is looked up.
+message GetRoleByNameReq {
+  option (w17.contrib.plugin_feature) = "admin_realm_roles";
+  string name = 1 [(w17.field) = { type: SLUG, max_len: 100 }];
+}
 
 // --- api_token feature: realm-aware + subset-narrowed auth lookup ---
 // These three back the gated realm-aware Authenticate path (handlers/
@@ -1237,7 +1244,7 @@ message ListOrgMembershipsResp {
 // in it: the backoffice names the organization it invites into, and its
 // operator is a member of none (GetUserOrgBySlug answers only a member).
 message GetOrganizationBySlugReq {
-  option (w17.contrib.plugin_feature) = "backoffice_invites";
+  option (w17.contrib.plugin_feature) = "org_membership";
   string slug = 1 [(w17.field) = { type: SLUG, max_len: 64 }];
 }
 
@@ -2963,6 +2970,33 @@ service AuthQuery {
     option (w17.contrib.plugin_feature_rpc) = "rbac";
   }
 
+  // GetRoleByName — the live role named name (Role.name is unique among live
+  // roles), for the admin's realm-wide grant (AssignRealmRole /
+  // RevokeRealmRole). NotFound for none.
+  rpc GetRoleByName(GetRoleByNameReq) returns (Role) {
+    option (w17.db.method) = {
+      ops: {
+        name: "main"
+        dql:
+          "SELECT r.id AS id, r.name AS name, "
+          "       r.description AS description, "
+          "       r.display_name AS display_name, "
+          "       r.all_permissions AS all_permissions, "
+          "       r.assign_first_user AS assign_first_user, "
+          "       r.assign_default AS assign_default, "
+          "       r.preset_key AS preset_key, "
+          "       r.created_at AS created_at, "
+          "       ?feature(api_token) r.token_type AS token_type, "
+          "       ?feature(org_membership) r.org_scoped AS org_scoped, "
+          "       r.deleted_at AS deleted_at, "
+          "       r.ended_key AS ended_key, "
+          "       ?feature(org_roles) r.org_id AS org_id "
+          "FROM @module.Role r WHERE r.name = :name AND r.deleted_at IS NULL"
+      }
+    };
+    option (w17.contrib.plugin_feature_rpc) = "admin_realm_roles";
+  }
+
   // GetTokenWithType — resolve a token string into its owner + id +
   // kind (SESSION/API). The api_token Authenticate path calls this
   // first to branch on the credential class. Gated api_token.
@@ -3819,9 +3853,11 @@ service AuthQuery {
   }
 
   // GetOrganizationBySlug — one live organization by its slug, for the
-  // backoffice inviting into it. Gated org_invite.
+  // backoffice acting in it (its invitations and members, the admin's
+  // accounts). Gated org_membership, whose table it reads: every caller is
+  // staged with organizations, and not only with backoffice_invites.
   rpc GetOrganizationBySlug(GetOrganizationBySlugReq) returns (Organization) {
-    option (w17.contrib.plugin_feature_rpc) = "backoffice_invites";
+    option (w17.contrib.plugin_feature_rpc) = "org_membership";
     option (w17.db.method) = {
       ops: {
         name: "main"
