@@ -185,6 +185,9 @@ func check(dir string) error {
 	if eErr := checkEmitSites(dir, requires, conflicts); eErr != nil {
 		dqlErr = errors.Join(dqlErr, eErr)
 	}
+	if hErr := checkHandlers(dir, gates, requires, conflicts); hErr != nil {
+		dqlErr = errors.Join(dqlErr, hErr)
+	}
 
 	declIn, refs, err := scan(filepath.Join(dir, "src"))
 	if err != nil {

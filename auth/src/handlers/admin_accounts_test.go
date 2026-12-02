@@ -317,3 +317,21 @@ func TestAdminAccounts_HeldToTheRoleCeiling(t *testing.T) {
 		t.Errorf("a setup link of an account holding owner: err = %v — want %s and no new link", err, CodeRoleAboveCaller)
 	}
 }
+
+// A build with admin_accounts and without service_account has no machine
+// accounts: the admin's machine-account methods exist (they are
+// admin_accounts' rpcs, so the build asks for them) and refuse, before
+// anything is read.
+func TestAdminMachineAccounts_RefusedWithoutServiceAccount(t *testing.T) {
+	saved := adminMachineAccounts
+	adminMachineAccounts = nil
+	t.Cleanup(func() { adminMachineAccounts = saved })
+
+	h := &AuthServiceHandler{} // no store: a call that reached it would panic
+	if _, err := h.CreateServiceAccount(ctxWithCaller("ops"), &pb.CreateServiceAccountReq{Org: "acme", Email: "ci@acme.example", Role: "deployer"}); status.Code(err) != codes.Unimplemented {
+		t.Errorf("CreateServiceAccount: err = %v, want Unimplemented", err)
+	}
+	if _, err := h.IssueServiceAccountToken(ctxWithCaller("ops"), &pb.IssueServiceAccountTokenReq{Ids: []string{"b"}}); status.Code(err) != codes.Unimplemented {
+		t.Errorf("IssueServiceAccountToken: err = %v, want Unimplemented", err)
+	}
+}

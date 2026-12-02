@@ -82,7 +82,8 @@ check-modules: $(GEN_FIRST)
 # off gets a tree without that feature's go_files. `go build` here sees every
 # file at once, so a reference across a feature boundary compiles here and
 # breaks the consumer that enabled one feature without the other. It also
-# reports an event two rpcs emit in one activation, which codegen refuses.
+# reports an event two rpcs emit in one activation, which codegen refuses, and
+# a business rpc staged without its handler ("missing method").
 check-stage: plugins-exist
 	@cd tools/pluginstage && $(GO) run . $(addprefix $(CURDIR)/,$(PLUGINS))
 

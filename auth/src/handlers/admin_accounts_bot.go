@@ -18,8 +18,16 @@ import (
 // organization the request names, or the one the machine account belongs to,
 // instead of the caller's active one (withBotOrg).
 
-// CreateServiceAccount creates a machine account realm-wide.
-func (h *AuthServiceHandler) CreateServiceAccount(ctx context.Context, req *pb.CreateServiceAccountReq) (*pb.CreateServiceAccountResp, error) {
+func init() {
+	adminMachineAccounts = &adminMachineAccountMethods{
+		create: (*AuthServiceHandler).createServiceAccount,
+		issue:  (*AuthServiceHandler).issueServiceAccountToken,
+	}
+}
+
+// createServiceAccount creates a machine account realm-wide
+// (CreateServiceAccount).
+func (h *AuthServiceHandler) createServiceAccount(ctx context.Context, req *pb.CreateServiceAccountReq) (*pb.CreateServiceAccountResp, error) {
 	if _, err := callerUserID(ctx); err != nil {
 		return nil, Unauthenticated(err)
 	}
@@ -57,9 +65,9 @@ func (h *AuthServiceHandler) CreateServiceAccount(ctx context.Context, req *pb.C
 	return &pb.CreateServiceAccountResp{UserId: created.GetUserId()}, nil
 }
 
-// IssueServiceAccountToken issues a token for one machine account, in the
-// organization it belongs to.
-func (h *AuthServiceHandler) IssueServiceAccountToken(ctx context.Context, req *pb.IssueServiceAccountTokenReq) (*pb.IssueServiceAccountTokenResp, error) {
+// issueServiceAccountToken issues a token for one machine account, in the
+// organization it belongs to (IssueServiceAccountToken).
+func (h *AuthServiceHandler) issueServiceAccountToken(ctx context.Context, req *pb.IssueServiceAccountTokenReq) (*pb.IssueServiceAccountTokenResp, error) {
 	if _, err := callerUserID(ctx); err != nil {
 		return nil, Unauthenticated(err)
 	}

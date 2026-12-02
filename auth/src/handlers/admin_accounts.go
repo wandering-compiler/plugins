@@ -52,6 +52,44 @@ type adminAccountOrgScope struct {
 	orgOf func(ctx context.Context, h *AuthServiceHandler, userID string) (string, error)
 }
 
+// adminMachineAccounts answers the admin's machine-account methods
+// (CreateServiceAccount, IssueServiceAccountToken): installed by
+// admin_accounts_bot.go, staged only when service_account is on as well. Nil
+// in a build without machine accounts, where the methods refuse.
+//
+// The methods are admin_accounts' rpcs — an rpc carries one feature tag — so
+// the build asks this file for them whether or not service_account is on.
+// Declared in admin_accounts_bot.go alone, they were missing from every build
+// with admin_accounts and without service_account, which did not compile.
+var adminMachineAccounts *adminMachineAccountMethods
+
+type adminMachineAccountMethods struct {
+	create func(h *AuthServiceHandler, ctx context.Context, req *pb.CreateServiceAccountReq) (*pb.CreateServiceAccountResp, error)
+	issue  func(h *AuthServiceHandler, ctx context.Context, req *pb.IssueServiceAccountTokenReq) (*pb.IssueServiceAccountTokenResp, error)
+}
+
+// errNoMachineAccounts is their refusal in a build without machine accounts.
+var errNoMachineAccounts = status.Error(codes.Unimplemented,
+	"admin_accounts: machine accounts need the service_account feature, which this project does not enable")
+
+// CreateServiceAccount — the ServiceAccounts page's "Create machine account"
+// (admin_accounts_bot.go); refused without service_account.
+func (h *AuthServiceHandler) CreateServiceAccount(ctx context.Context, req *pb.CreateServiceAccountReq) (*pb.CreateServiceAccountResp, error) {
+	if adminMachineAccounts == nil {
+		return nil, errNoMachineAccounts
+	}
+	return adminMachineAccounts.create(h, ctx, req)
+}
+
+// IssueServiceAccountToken — the ServiceAccounts page's "Issue token"
+// (admin_accounts_bot.go); refused without service_account.
+func (h *AuthServiceHandler) IssueServiceAccountToken(ctx context.Context, req *pb.IssueServiceAccountTokenReq) (*pb.IssueServiceAccountTokenResp, error) {
+	if adminMachineAccounts == nil {
+		return nil, errNoMachineAccounts
+	}
+	return adminMachineAccounts.issue(h, ctx, req)
+}
+
 // The setup link's refusals.
 const (
 	// CodeAccountSetupInvalid: the link is spent, superseded, lapsed or not

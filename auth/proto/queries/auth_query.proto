@@ -1244,7 +1244,7 @@ message ListOrgMembershipsResp {
 // in it: the backoffice names the organization it invites into, and its
 // operator is a member of none (GetUserOrgBySlug answers only a member).
 message GetOrganizationBySlugReq {
-  option (w17.contrib.plugin_feature) = "backoffice_invites";
+  option (w17.contrib.plugin_feature) = "org_membership";
   string slug = 1 [(w17.field) = { type: SLUG, max_len: 64 }];
 }
 
@@ -3853,9 +3853,11 @@ service AuthQuery {
   }
 
   // GetOrganizationBySlug — one live organization by its slug, for the
-  // backoffice inviting into it. Gated org_invite.
+  // backoffice acting in it (its invitations and members, the admin's
+  // accounts). Gated org_membership, whose table it reads: every caller is
+  // staged with organizations, and not only with backoffice_invites.
   rpc GetOrganizationBySlug(GetOrganizationBySlugReq) returns (Organization) {
-    option (w17.contrib.plugin_feature_rpc) = "backoffice_invites";
+    option (w17.contrib.plugin_feature_rpc) = "org_membership";
     option (w17.db.method) = {
       ops: {
         name: "main"

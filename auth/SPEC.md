@@ -1279,7 +1279,7 @@ A user with organizations names one for an MCP grant; a user with none grants wi
 - Events: `AccountCreated`, `AccountSetUp`.
 - Env: `account_setup_url` (with `{token}`), `account_setup_ttl_hours` (72).
 
-**Requires / conflicts / combined files.** Requires `user_admin`, `rbac` and `authenticate_turnkey`. Go files: `handlers/admin_accounts.go` and `handlers/role_ceiling.go`. Combined files: `[admin_accounts, org_membership]` → `handlers/admin_accounts_org.go` (the organization by its slug, its lock), `[admin_accounts, service_account]` → `handlers/admin_accounts_bot.go`.
+**Requires / conflicts / combined files.** Requires `user_admin`, `rbac` and `authenticate_turnkey`. Go files: `handlers/admin_accounts.go` and `handlers/role_ceiling.go`. Combined files: `[admin_accounts, org_membership]` → `handlers/admin_accounts_org.go` (the organization by its slug — `AuthQuery.GetOrganizationBySlug`, gated `org_membership` — and its lock), `[admin_accounts, service_account]` → `handlers/admin_accounts_bot.go`. `CreateServiceAccount` and `IssueServiceAccountToken` are `admin_accounts`' rpcs (an rpc carries one feature tag), so `admin_accounts.go` declares them in every build and hands them to `admin_accounts_bot.go` through a seam it installs; without `service_account` they answer `Unimplemented`.
 
 | id | invariant | category | proof |
 |---|---|---|---|
@@ -1288,6 +1288,7 @@ A user with organizations names one for an MCP grant; a user with none grants wi
 | admin_accounts/no-password-before-setup | A created account MUST have no usable password until its owner sets one through the link; the row keeps only the link's hash. | Security | `TestCreateAccount_InTheNamedOrganizationWithASetupLink` |
 | admin_accounts/link-once | A link MUST set the first password once: a refused password leaves it usable, a spent, superseded or unknown link is the one `ACCOUNT_SETUP_INVALID`, and an account that already has a password gets no new link (`ACCOUNT_ALREADY_SET_UP`). | Security | `TestSetUpAccount_SetsTheFirstPasswordOnce`, `TestIssueAccountSetupLink` |
 | admin_accounts/named-organization | The account, its membership and its role grant MUST be in the organization the request names, not the operator's active one; a realm without organizations grants the role realm-wide and refuses a named organization. | Security | `TestCreateAccount_InTheNamedOrganizationWithASetupLink`, `TestCreateAccount_ARealmWithoutOrganizations`, `TestBotOrgIn_TheNamedOrganizationWins`, `TestIssueServiceAccountToken_AnAccountOfNoOrganization` |
+| admin_accounts/builds-alone | A build with `admin_accounts` and without `service_account` (or without `backoffice_invites`) MUST compile: every rpc it stages has a handler, and every storage call it makes has its rpc. The machine-account methods MUST answer `Unimplemented` there, reading nothing. | Failure & configuration | `TestAdminMachineAccounts_RefusedWithoutServiceAccount`; the staging rule: `make check-stage` (an rpc staged without its handler); live: `w17ctl plugin dev auth --features=…,admin_accounts` and a bundle build |
 | admin_accounts/create-atomic | The account, its membership, its grant and its link MUST commit together or not at all. | Consistency & concurrency | none (one `inTx`; a live test would fail the link write and show no account is left). |
 
 ### admin_realm_roles
