@@ -1,5 +1,96 @@
 # auth — changelog
 
+## 0.2.4
+
+### admin_accounts builds without service_account and backoffice_invites
+
+A project enabling `admin_accounts` without `service_account` did not
+build: `CreateServiceAccount` and `IssueServiceAccountToken` are
+`admin_accounts`' methods, but their handlers were staged only with both
+features ("missing method CreateServiceAccount"). The methods now exist in
+every build with `admin_accounts`. Without `service_account` there are no
+machine accounts, so they answer `Unimplemented`. Nothing binds them there:
+the ServiceAccounts page and its actions still appear only with both
+features.
+
+With `org_membership`, a project enabling `admin_accounts` (or
+`backoffice_members`) without `backoffice_invites` did not build either: the
+organization was looked up through `AuthQuery.GetOrganizationBySlug`, which
+existed only with `backoffice_invites`. That query is now gated on
+`org_membership`, whose table it reads; a project with `backoffice_invites`
+sees no change.
+
+### The admin gives and takes a realm-wide role of an existing account
+
+A new feature, `admin_realm_roles` (off by default; requires
+`admin_accounts`): "Give role" and "Take role" on the Users page's detail,
+`AuthService.AssignRealmRole` and `RevokeRealmRole`. Both take the picked
+accounts (`ids`) and the role's name, act under `admin_accounts`' gate (the
+endpoint ACL, a signed-in person, realm-wide) and hold the role to the
+operator's ceiling, giving and taking alike.
+
+Only a session-realm role held realm-wide: a role held in an organization
+(`REALM_ROLE_ORG_HELD`) and an API-realm role (`REALM_ROLE_FOR_MACHINES`) are
+refused, and so are an erased and a machine account (`REALM_ROLE_ACCOUNT`).
+The role picker offers every role of the Roles page; the method decides.
+Taking a wildcard role from the last active accounts that hold one is refused
+(`LAST_ADMIN`), as Disable is. The grant emits `UserRoleAssigned`; the
+revocation records the operator and emits `UserRoleRevoked`.
+
+### The backoffice invites an existing account
+
+`InviteToOrgAdmin` takes `user_id` in place of `email` (exactly one of
+them): the invitation is bound to that account's current address. A
+disabled or erased account and a machine account are refused
+(`INVITE_ACCOUNT_DISABLED`, `INVITE_ACCOUNT_MACHINE`), and so is an unknown
+one (`INVITE_ACCOUNT_UNKNOWN`) and a request naming both
+(`INVITE_EMAIL_OR_ACCOUNT`). `InviteToOrg`, the members' method, refuses
+`user_id`: inviting an account is the backoffice's.
+
+The OrgInvites page's "Invite to an organization" action has the field, with
+an account picker over the Users page where there is one (`user_admin`). A
+project with its own OrgInvites page adds `user_id` to the action's `fields`
+to offer it.
+
+With `invite_accept_from_list`, setting `backoffice_invite_hide_account_link`
+to `true` answers no link for an invitation bound to an account: the person
+accepts it from their own list, and the admin shows no link the operator
+would only have to keep to themselves. An invitation to an address still
+answers its link.
+
+### The backoffice adds an existing account to an organization
+
+A new feature, `backoffice_members` (off by default; requires
+`org_membership`): `AuthService.AddOrgMemberAdmin` makes an account a member
+of the organization the request names by its slug, with the role granted
+there — no invitation, no link. It acts realm-wide and only under the
+endpoint ACL, holds the role to the operator's ceiling under the
+organization's lock as `InviteToOrgAdmin` does, and emits
+`OrgMembershipAdded` and `UserRoleAssigned`. A disabled, erased or machine
+account, an unknown one and one already a member are refused
+(`MEMBER_ACCOUNT_DISABLED`, `MEMBER_ACCOUNT_MACHINE`,
+`MEMBER_ACCOUNT_UNKNOWN`, `ALREADY_MEMBER`).
+
+The OrgMemberships page gets an "Add member" action (organization, account,
+role). Exclude the method from a default role that grants `AuthService.*` to
+every account, as you do the backoffice's invitation methods.
+
+### The backoffice creates an organization
+
+A new feature, `backoffice_organizations` (off by default; requires
+`org_membership`): a "Create organization" action on the Organizations page
+and `AuthService.CreateOrganizationAdmin` (slug, name, kind). It writes the
+organization through `AuthMutation.CreateOrganization`, so
+`OrganizationCreated` reaches its subscribers as for any other, and makes
+nobody a member. A slug that is not lowercase letters, digits and single
+hyphens is refused (`ORGANIZATION_SLUG_INVALID`), and so is one a live
+organization holds (`ORGANIZATION_SLUG_TAKEN`, AlreadyExists). Realm-wide and
+only under the endpoint ACL.
+
+It is an action rather than the page's `create`: a page slot cannot be gated
+by a feature, and a `create` would add a route, a permission and a generated
+test to every project with `org_membership`.
+
 ## 0.2.3
 
 ### The backoffice gives a role held in an organization only in one, and acts on rows by id
