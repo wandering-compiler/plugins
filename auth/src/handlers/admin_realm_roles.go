@@ -128,7 +128,7 @@ func (h *AuthServiceHandler) realmRoleCall(ctx context.Context, method string, r
 	if err := requireSessionCaller(ctx); err != nil {
 		return nil, err
 	}
-	if err := h.adminAccountsGate(ctx, method); err != nil {
+	if err := h.realmAdminGate(ctx, "admin_realm_roles", method); err != nil {
 		return nil, err
 	}
 	if len(req.GetIds()) == 0 {

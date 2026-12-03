@@ -16,8 +16,7 @@ import (
 // alone serves a realm without organizations and cannot name these calls.
 func init() {
 	adminAccountOrgs = &adminAccountOrgScope{
-		refuseInsideOrg: refuseAdminAccountsInsideOrg,
-		bySlug:          adminAccountOrgBySlug,
+		bySlug: adminAccountOrgBySlug,
 		roleID: func(ctx context.Context, h *AuthServiceHandler, orgID, name string) (string, error) {
 			return h.roleIDByName(ctx, orgID, name)
 		},
@@ -25,18 +24,6 @@ func init() {
 		enroll: enrollAdminAccount,
 		orgOf:  adminAccountOrgOf,
 	}
-}
-
-// refuseAdminAccountsInsideOrg: realm-wide methods, so from inside an
-// organization only for a caller holding the method realm-wide — an
-// organization's member creating accounts in other organizations is exactly
-// what they must not do.
-func refuseAdminAccountsInsideOrg(ctx context.Context, h *AuthServiceHandler, method string) error {
-	if orgID := scopeOrg(ctx); orgID != "" && !h.heldRealmWide(ctx, method) {
-		return status.Error(codes.PermissionDenied,
-			"admin_accounts: "+method+" is the admin's and acts realm-wide, not from inside an organization")
-	}
-	return nil
 }
 
 // adminAccountOrgBySlug is the live organization named by slug.

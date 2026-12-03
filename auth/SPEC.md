@@ -73,7 +73,7 @@ It covers plugin version 0.1.0-rc.58 and the unreleased changes in `changes/`.
 | `admin_sign_ins` | off | `user_admin` | — |
 | `admin_devices` | off | `user_admin` | — |
 | `admin_accounts` | off | `user_admin`, `rbac`, `authenticate_turnkey` | — |
-| `admin_realm_roles` | off | `admin_accounts`, `user_admin`, `rbac` | — |
+| `admin_realm_roles` | off | `user_admin`, `rbac`, `authenticate_turnkey` | — |
 | `admin_mfa` | off | `user_admin`, `two_factor` | — |
 | `my_sign_ins` | off | `authenticate_turnkey` | — |
 | `org_members_rest` | off | `org_membership`, `org_invite` | — |
@@ -1302,7 +1302,7 @@ A user with organizations names one for an MCP grant; a user with none grants wi
 - Errors: `REALM_ROLE_UNKNOWN`, `REALM_ROLE_ORG_HELD`, `REALM_ROLE_FOR_MACHINES` (400), `REALM_ROLE_NO_ACCOUNT` (404), `REALM_ROLE_ACCOUNT` (412); with the shared `ROLE_ABOVE_CALLER`, `SESSION_REQUIRED`, `EMPTY_SELECTION`, `LAST_ADMIN`.
 - Events: `UserRoleAssigned`, `UserRoleRevoked` (AuthMutation.AssignRoleToUser / RevokeRoleFromUser; the revocation records the operator as `revoked_by`).
 
-**Requires / conflicts / combined files.** Requires `admin_accounts` (its gate, `adminAccountsGate`, and the ceiling), `user_admin` (the Users page, `LockUsers`, the erased column) and `rbac`. Go file: `handlers/admin_realm_roles.go`. No migration.
+**Requires / conflicts / combined files.** Requires `user_admin` (the Users page, `LockUsers`, the erased column), `rbac` and `authenticate_turnkey` (the ceiling reads the operator's resolved permissions). It shares the gate (`handlers/realm_admin_gate.go`, `realmAdminGate`) and the ceiling (`handlers/role_ceiling.go`) with `admin_accounts` by staging the same files, so it does not require `admin_accounts`: an existing account gets a realm-wide role without account creation, the AccountSetup table or the public setup endpoint. Go files: `handlers/admin_realm_roles.go`, `handlers/role_ceiling.go`, `handlers/realm_admin_gate.go`. No migration.
 
 | id | invariant | category | proof |
 |---|---|---|---|
