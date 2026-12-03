@@ -248,7 +248,7 @@ The outcome is what the path set explicitly (an unknown address, a parked second
 
 - **Purpose.** Role-based permissions: roles, their permission grants, and user-to-role links. It also stages the declarative sign-up role assignment (`first_user` / `default`).
 - **Adds.** Tables `Role` (unique `(name, ended_key)`; `preset_key` unique and nullable; flags `all_permissions`, `assign_first_user`, `assign_default`; `deleted_at`), `RolePermission` (unique `(role_id, permission_id)`; `permission_id` `CHECK`-constrained to the deployed `AclPermission` ids; `removed_at`, `removed_by`), `RolePermissionChange` (append-only log of permission adds and removals), `UserRole` (unique `(user_id, role_id, ended_key)`, or two partial uniques with `ended_key` under `org_membership`; `revoked_at`, `revoked_by`), `BootstrapClaim` (one row on the constant key `slot`). Nothing in them is deleted (`auth/nothing-is-deleted`). Queries `GetUserPermissions`, `GetUserByTokenWithPermissions`, `GetUserRoleGrants`, `ListRoleGrants`, `CountUsers`, `GetFirstUserRoles`, `GetDefaultRoles`, `ListRoles`, `GetRole`. Mutations `CreateRole`, `UpdateRole`, `DeleteRole`, `AssignRoleToUser`, `RevokeRoleFromUser`, `AddPermissionToRole`, `RemovePermissionFromRole`, each emitting its lifecycle event, and `ClaimBootstrapAdmin` (no event). Admin preset: the Roles page and the `auth_user_count` widget. No REST endpoints.
-- **Requires / conflicts / combined files.** None. Default on. Go file `handlers/signup_roles.go`.
+- **Requires / conflicts / combined files.** None. Default on. Go files `handlers/signup_roles.go` and `handlers/principal_rbac.go` (the session's principal resolver, which reads role grants).
 
 | id | invariant | category | proof |
 |---|---|---|---|
@@ -279,7 +279,7 @@ The outcome is what the path set explicitly (an unknown address, a parked second
 
 - **Purpose.** The gateway's bearer resolver (`Authenticate`), plus `WhoAmI` and `Logout`, and the same resolver from a user id (`ResolveUser`) for the domain's own code acting for a person.
 - **Adds.** Mutation `RevokeSessionToken` (sole emitter of `TokenRevoked`). Service methods `Authenticate`, `AuthenticateAdmin`, `ResolveUser` (no preset surfaces it), `WhoAmI`, `Logout`. REST endpoints `GET /auth/whoami` and `POST /auth/logout` (both bearer). MCP tool `WhoAmI`. Admin `user_lookup` (`AuthenticateAdmin`).
-- **Requires.** `rbac`. No conflicts or combined files.
+- **Requires.** `rbac`. No conflicts or combined files. Go files `handlers/resolve_user.go` and `handlers/session_turnkey.go` (`Logout`, `ListMySignInEvents`).
 
 | id | invariant | category | proof |
 |---|---|---|---|
@@ -305,7 +305,7 @@ The outcome is what the path set explicitly (an unknown address, a parked second
 - **Purpose.** Email and password sign-in that issues a session bearer.
 - **Adds.** Service method `SignIn`. REST endpoint `POST /auth/login` (**public, failed_only**). Admin `login_method`. The guess budget (base tier, so every activation has it): columns `User.sign_in_failures` / `sign_in_window_at` and `Device.sign_in_failures` / `sign_in_window_at`, mutations `CountSignInAttempt`, `CountDeviceSignInAttempt`, `ResetSignInAttempts`, history outcome `THROTTLED`.
 - **Env knobs.** `sign_in_failure_budget` (default 20), `sign_in_device_failure_budget` (default 10), `sign_in_failure_window_seconds` (default 900).
-- **Requires / conflicts / combined files.** None. Default on. Go file `handlers/signin_budget.go`.
+- **Requires / conflicts / combined files.** None. Default on. Go files `handlers/signin_budget.go` and `handlers/sign_in_turnkey.go` (`SignIn` and its second-factor seam `signInMfaGate`).
 - **Trade-off of the budget.** A spent budget does not lock the account: a lockout would let anyone who knows an address keep its owner out. Instead, only a device that has signed in to the account before (a live, signed-in `Device` row of the proof's key, which only a client that knew the password could have made) may still try, within a budget of its own. During an attack the owner keeps signing in on every device they have used; on a NEW device they wait out the window. Guessing spread over many addresses is bounded per account all the same. Where that wait is not acceptable, put the gateway's captcha on `SignIn` too.
 
 | id | invariant | category | proof |
@@ -1615,7 +1615,7 @@ Every interaction goes through one of these mechanisms:
 
 | Mechanism | Where | Rule |
 |---|---|---|
-| **Seam variable** (a single `var` replaced in `init()`) | `auth_service.go`: `resolvePrincipal`, `signInMfaGate`, `signInDisabledGate`, `signInBotGate`, `signupResolveRoleIDs`, `signupAssignRoleIDs`, `signupInviteGate`, `signupClaimInvite`, `inviteVerifiedEmailGate`, `markEmailDerived`, `markEmailConfirmed`, `whoAmIEnrich`; `signup.go`: `signupCreateUser`, `signUpConfirmation`; `signup_confirm.go`: `pendingSignUpOrg`, `confirmCreateUser` | Exactly **one** feature may assign each seam. The default is the behaviour with that feature off. A seam is declared in a file staged for every feature combination that can assign or call it. |
+| **Seam variable** (a single `var` replaced in `init()`) | `auth_service.go`: `resolvePrincipal` (set by `principal_rbac.go` or `apitoken.go`), `signInDisabledGate`, `signInBotGate`, `signupResolveRoleIDs`, `signupAssignRoleIDs`, `signupInviteGate`, `signupClaimInvite`, `inviteVerifiedEmailGate`, `markEmailDerived`, `markEmailConfirmed`, `whoAmIEnrich`; `sign_in_turnkey.go`: `signInMfaGate`; `signup.go`: `signupCreateUser`, `signUpConfirmation`; `signup_confirm.go`: `pendingSignUpOrg`, `confirmCreateUser` | Exactly **one** feature may assign each seam. The default is the behaviour with that feature off. A seam is declared in a file staged for every feature combination that can assign or call it. |
 | **Append-only list** | `scopeDecorators` (org_membership, service_account), `grantNarrowers` (org_membership) | Features add to the list and never replace it. A narrower may only **remove** grants, or add the active organization's own session grants (`orgGrantSources`: a team's roles). |
 | **Feature marks** | `orgMembershipStaged` (org_membership) | Read by boot validation and by fail-closed checks. |
 | **Field / RPC gates in DQL** | `?feature(x)` in SET / WHERE / projection lists | A column that belongs to feature X may appear only behind `?feature(X)`, or in an RPC gated on X. |
