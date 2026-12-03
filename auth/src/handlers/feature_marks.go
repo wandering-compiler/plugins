@@ -29,6 +29,14 @@ var serviceAccountStaged bool
 // (org_invite, org_signup, oauth_server, membership_kinds) and one installs them
 // (org_suspension).
 
+// realmAdminInsideOrg refuses a realm-wide admin method (admin_accounts',
+// admin_realm_roles') called from inside an organization by a caller who does
+// not hold it realm-wide. org_membership.go installs it; nil in a realm
+// without organizations, where there is no inside. Here, in no feature's
+// go_files, because the two features that call it are staged independently of
+// each other and of org_membership.
+var realmAdminInsideOrg func(ctx context.Context, h *AuthServiceHandler, feature, method string) error
+
 // orgEntryCheck refuses a way INTO an organization — accepting an invitation,
 // registering on its host, an OAuth grant consented for it — that the
 // organization's state forbids (org_suspension). Nil when no feature checks.

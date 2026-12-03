@@ -152,28 +152,7 @@ func check(dir string) error {
 	// one at a time — requires, a combination using its own features, a
 	// subset combination, the requires closure under a combination — and the
 	// two it had not: a file several features own, and one a feature removes.
-	inReach := func(from, decl *stagedWhen) bool {
-		vars := closure(requires, from.features(), decl.features())
-		if len(vars) > 20 {
-			// 2^20 activations. No real pair is near it (auth, the largest
-			// plugin, has 17 features in all); refuse rather than pass
-			// what was not checked.
-			return false
-		}
-		for bits := 0; bits < 1<<len(vars); bits++ {
-			on := map[string]bool{}
-			for i, v := range vars {
-				on[v] = bits&(1<<i) != 0
-			}
-			if !valid(on, requires, conflicts) {
-				continue
-			}
-			if from.staged(on) && !decl.staged(on) {
-				return false
-			}
-		}
-		return true
-	}
+	inReach := reachChecker(requires, conflicts)
 
 	dqlErr := checkDQLColumns(dir, requires)
 	if iErr := checkStagedImports(dir); iErr != nil {
@@ -187,6 +166,9 @@ func check(dir string) error {
 	}
 	if hErr := checkHandlers(dir, gates, requires, conflicts); hErr != nil {
 		dqlErr = errors.Join(dqlErr, hErr)
+	}
+	if sErr := checkStorageCalls(dir, gates, inReach); sErr != nil {
+		dqlErr = errors.Join(dqlErr, sErr)
 	}
 
 	declIn, refs, err := scan(filepath.Join(dir, "src"))
@@ -423,4 +405,31 @@ func topLevelNames(f *ast.File) []string {
 		}
 	}
 	return out
+}
+
+// reachChecker answers whether decl is staged in every valid activation that
+// stages from (see its use in run).
+func reachChecker(requires map[string][]string, conflicts map[[2]string]bool) func(from, decl *stagedWhen) bool {
+	return func(from, decl *stagedWhen) bool {
+		vars := closure(requires, from.features(), decl.features())
+		if len(vars) > 20 {
+			// 2^20 activations. No real pair is near it (auth, the largest
+			// plugin, has 17 features in all); refuse rather than pass
+			// what was not checked.
+			return false
+		}
+		for bits := 0; bits < 1<<len(vars); bits++ {
+			on := map[string]bool{}
+			for i, v := range vars {
+				on[v] = bits&(1<<i) != 0
+			}
+			if !valid(on, requires, conflicts) {
+				continue
+			}
+			if from.staged(on) && !decl.staged(on) {
+				return false
+			}
+		}
+		return true
+	}
 }

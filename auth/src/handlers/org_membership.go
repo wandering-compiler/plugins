@@ -51,6 +51,7 @@ var errOrgNotMember = errors.New("active org: caller is not a member of the requ
 // once during server bring-up.
 func init() {
 	orgMembershipStaged = true // see feature_marks.go
+	realmAdminInsideOrg = refuseRealmAdminInsideOrg
 
 	// WhoAmI answers "who am I and where am I", not just "who".
 	//
@@ -884,4 +885,15 @@ func (h *AuthServiceHandler) heldRealmWide(ctx context.Context, method string) b
 		}
 	}
 	return false
+}
+
+// refuseRealmAdminInsideOrg: realm-wide admin methods, so from inside an
+// organization only for a caller who holds the method realm-wide
+// (heldRealmWide), as the backoffice's invitation.
+func refuseRealmAdminInsideOrg(ctx context.Context, h *AuthServiceHandler, feature, method string) error {
+	if orgID := scopeOrg(ctx); orgID != "" && !h.heldRealmWide(ctx, method) {
+		return status.Error(codes.PermissionDenied,
+			feature+": "+method+" is the admin's and acts realm-wide, not from inside an organization")
+	}
+	return nil
 }

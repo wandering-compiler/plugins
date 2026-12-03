@@ -37,9 +37,6 @@ import (
 var adminAccountOrgs *adminAccountOrgScope
 
 type adminAccountOrgScope struct {
-	// refuseInsideOrg refuses a call made from inside an organization by a
-	// caller who does not hold method realm-wide.
-	refuseInsideOrg func(ctx context.Context, h *AuthServiceHandler, method string) error
 	// bySlug is the live organization named by slug.
 	bySlug func(ctx context.Context, h *AuthServiceHandler, method, slug string) (string, error)
 	// roleID is the session-realm role named name, assignable in orgID.
@@ -137,20 +134,9 @@ func (h *AuthServiceHandler) accountSetupLink(token string) string {
 	return strings.ReplaceAll(h.AccountSetupURL, "{token}", token)
 }
 
-// adminAccountsGate is every admin_accounts method's gate, the one the
-// backoffice's invitation has: only under the endpoint ACL (a method nothing
-// binds says nobody may call it, so nobody does), and from inside an
-// organization only for a caller holding it realm-wide.
+// adminAccountsGate is every admin_accounts method's gate (realmAdminGate).
 func (h *AuthServiceHandler) adminAccountsGate(ctx context.Context, method string) error {
-	if adminAccountOrgs != nil {
-		if err := adminAccountOrgs.refuseInsideOrg(ctx, h, method); err != nil {
-			return err
-		}
-	}
-	if !lockGatesCall(ctx, h.Lock, pb.AuthService_ServiceDesc.ServiceName, method) {
-		return status.Error(codes.PermissionDenied, "admin_accounts: "+method+" needs the endpoint ACL — it is not in the lock")
-	}
-	return nil
+	return h.realmAdminGate(ctx, "admin_accounts", method)
 }
 
 // adminAccountOrg is the organization a realm-wide account method acts in:

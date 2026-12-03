@@ -331,21 +331,3 @@ func outageCode(c codes.Code) bool {
 	}
 	return false
 }
-
-// ListMySignInEvents returns the caller's own sign-in history: the attempts
-// that reached their account, newest first, the latest 100. The account is
-// the envelope's, never a request field, so nobody reads another's history
-// here; an attempt that reached no account (user_id NULL) is nobody's to
-// read but the operator's (the admin Sign-ins page).
-func (h *AuthServiceHandler) ListMySignInEvents(ctx context.Context, _ *pb.ListMySignInEventsReq) (_ *pb.ListMySignInEventsResp, err error) {
-	defer markReplaySafe(&err)
-	userID, err := callerUserID(ctx)
-	if err != nil {
-		return nil, Unauthenticated(err)
-	}
-	resp, err := h.Query.ListUserSignInEvents(ctx, &pb.ListUserSignInEventsReq{UserId: userID})
-	if err != nil {
-		return nil, err
-	}
-	return &pb.ListMySignInEventsResp{Events: resp.GetEvents()}, nil
-}
