@@ -45,7 +45,7 @@ func acceptInviteAtSignup(txCtx context.Context, h *AuthServiceHandler, userID, 
 		return err
 	}
 	invited := pending.GetEmail()
-	if invited != "" && invited != email {
+	if invited != "" && !h.sameMailbox(invited, email) {
 		return nil
 	}
 	orgID := pending.GetOrgId()
@@ -60,7 +60,7 @@ func acceptInviteAtSignup(txCtx context.Context, h *AuthServiceHandler, userID, 
 		return err
 	}
 	_, err = h.acceptInviteTx(context.WithValue(txCtx, orgLockKey{}, orgID), userID, true, func(c context.Context) (*pb.ConsumeOrgInviteByTokenResp, error) {
-		return h.Mutation.ConsumeOrgInviteByToken(c, &pb.ConsumeOrgInviteByTokenReq{TokenHash: tokenHash, UserId: userID, Email: email})
+		return h.Mutation.ConsumeOrgInviteByToken(c, &pb.ConsumeOrgInviteByTokenReq{TokenHash: tokenHash, UserId: userID, Email: email, EmailKey: h.emailKeyFor(email)})
 	})
 	return err
 }

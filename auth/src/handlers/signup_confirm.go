@@ -141,6 +141,7 @@ var claimedSignUpJoin = func(_ *pb.ClaimPendingSignUpResp) *orgJoin { return nil
 var confirmCreateUser = func(ctx context.Context, h *AuthServiceHandler, claimed *pb.ClaimPendingSignUpResp) (string, error) {
 	resp, err := h.Mutation.CreateUser(ctx, &pb.CreateUserReq{
 		Email:        claimed.GetEmail(),
+		EmailKey:     h.emailKeyFor(claimed.GetEmail()),
 		PasswordHash: claimed.GetPasswordHash(),
 	})
 	if err != nil {

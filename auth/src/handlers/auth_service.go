@@ -256,6 +256,12 @@ type AuthServiceHandler struct {
 	EmailVerificationTTLSeconds int // email_verification_ttl_seconds
 
 	InviteOnly bool // require a pending org invitation to sign up (invite_only)
+	// EmailAliases is email_aliases: reject (the default; "" reads as it) —
+	// an account per mailbox, User.email_key — or allow (email_key.go).
+	EmailAliases string
+	// backfill is the running email-key backfill (StartEmailKeyBackfill),
+	// nil when none was started.
+	backfill *emailKeyBackfill
 	// NoOrgFromSoleMembership turns off acting in the caller's only
 	// organization when a request names none (org_from_sole_membership
 	// false): an organization then comes only from the request — the
@@ -1139,10 +1145,10 @@ func (h *AuthServiceHandler) publicSessionTTLSeconds() int {
 }
 
 // Shutdown runs once on bundle teardown with the bundle's drain
-// ctx. No-op today — handler holds no per-instance state worth
-// flushing.
+// ctx: it stops the email-key backfill if one is running
+// (StartEmailKeyBackfill) and waits for it, at most until ctx ends.
 func (h *AuthServiceHandler) Shutdown(ctx context.Context) error {
-	return nil
+	return h.stopEmailKeyBackfill(ctx)
 }
 
 // Authenticate is the gateway-facing turnkey. The gateway

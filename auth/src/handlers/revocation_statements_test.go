@@ -293,8 +293,8 @@ func TestEraseStatements(t *testing.T) {
 		// NULL, never a placeholder (the pending-invite partial index), and a
 		// pending invitation ended first: NULL on a live one would make it OPEN.
 		"EraseOrgInviteAddress": {
-			"UPDATE @module.OrgInvite SET email = NULL, expires_at = NOW() WHERE email = :email AND accepted_at IS NULL AND expires_at > NOW()",
-			"UPDATE @module.OrgInvite SET email = NULL WHERE email = :email",
+			"UPDATE @module.OrgInvite SET email = NULL, email_key = NULL, expires_at = NOW() WHERE (email = :email OR email_key = :email_key) AND accepted_at IS NULL AND expires_at > NOW()",
+			"UPDATE @module.OrgInvite SET email = NULL, email_key = NULL WHERE email = :email OR email_key = :email_key",
 		},
 	} {
 		body := m[name]

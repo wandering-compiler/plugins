@@ -125,7 +125,7 @@ func eraseInviteAddress(ctx context.Context, h *AuthServiceHandler, _, email, pl
 	if email == "" || email == normalizeEmail(placeholder) {
 		return nil
 	}
-	_, err := h.Mutation.EraseOrgInviteAddress(ctx, &pb.EraseOrgInviteAddressReq{Email: email})
+	_, err := h.Mutation.EraseOrgInviteAddress(ctx, &pb.EraseOrgInviteAddressReq{Email: email, EmailKey: h.emailKeyFor(email)})
 	return err
 }
 
@@ -159,7 +159,7 @@ func claimOpenInvite(ctx context.Context, h *AuthServiceHandler, email, inviteTo
 		return nil
 	}
 	tokenHash := sha256Hex(inviteToken)
-	if _, err := h.Mutation.BindOpenOrgInvite(ctx, &pb.BindOpenOrgInviteReq{TokenHash: tokenHash, Email: email}); err != nil {
+	if _, err := h.Mutation.BindOpenOrgInvite(ctx, &pb.BindOpenOrgInviteReq{TokenHash: tokenHash, Email: email, EmailKey: h.emailKeyFor(email)}); err != nil {
 		return err
 	}
 	if !h.InviteOnly {
@@ -167,13 +167,13 @@ func claimOpenInvite(ctx context.Context, h *AuthServiceHandler, email, inviteTo
 	}
 	pending, err := h.Query.GetPendingOrgInviteByToken(ctx, &pb.GetPendingOrgInviteByTokenReq{TokenHash: tokenHash})
 	switch {
-	case err == nil && (pending.GetEmail() == "" || pending.GetEmail() == email):
+	case err == nil && (pending.GetEmail() == "" || h.sameMailbox(pending.GetEmail(), email)):
 		return nil
 	case err != nil && status.Code(err) != codes.NotFound:
 		return err
 	}
 	boundElsewhere := err == nil // found, and bound to another address
-	resp, err := h.Query.ListPendingInvitesForEmail(ctx, &pb.ListPendingInvitesForEmailReq{Email: email})
+	resp, err := h.Query.ListPendingInvitesForEmail(ctx, &pb.ListPendingInvitesForEmailReq{Email: email, EmailKey: h.emailKeyFor(email)})
 	if err != nil {
 		return err
 	}
@@ -224,7 +224,7 @@ func requirePendingInvite(ctx context.Context, h *AuthServiceHandler, email, inv
 		if err == nil {
 			// A BOUND invitation's token still has to go to its own address — the
 			// link being secret does not make it transferable to another mailbox.
-			if invited := pending.GetEmail(); invited == "" || invited == email {
+			if invited := pending.GetEmail(); invited == "" || h.sameMailbox(invited, email) {
 				return nil
 			}
 			boundElsewhere = true
@@ -238,7 +238,7 @@ func requirePendingInvite(ctx context.Context, h *AuthServiceHandler, email, inv
 		// still registers — and the refusal, when it comes, is the same one for
 		// both causes.
 	}
-	resp, err := h.Query.ListPendingInvitesForEmail(ctx, &pb.ListPendingInvitesForEmailReq{Email: email})
+	resp, err := h.Query.ListPendingInvitesForEmail(ctx, &pb.ListPendingInvitesForEmailReq{Email: email, EmailKey: h.emailKeyFor(email)})
 	if err != nil {
 		return err
 	}
@@ -381,7 +381,7 @@ func (h *AuthServiceHandler) refuseInviteForMember(ctx context.Context, orgID, e
 	if email == "" {
 		return nil
 	}
-	u, err := h.Query.GetUserByEmail(ctx, &pb.GetUserByEmailReq{Email: email})
+	u, err := h.Query.GetUserByEmail(ctx, h.userByEmailReq(email))
 	if status.Code(err) == codes.NotFound {
 		return nil
 	}
@@ -548,11 +548,25 @@ func (h *AuthServiceHandler) inviteInto(ctx context.Context, orgID, inviter stri
 		}); cerr != nil && status.Code(cerr) != codes.NotFound {
 			return nil, cerr
 		}
+		// And the mailbox's slot (email_aliases): a lapsed invitation to an
+		// alias of this address holds the second pending index the same way.
+		if key := h.emailKeyFor(email); key != "" {
+			if _, cerr := h.Mutation.CloseExpiredOrgInviteOfMailbox(ctx, &pb.CloseExpiredOrgInviteOfMailboxReq{
+				OrgId:    orgID,
+				EmailKey: key,
+			}); cerr != nil {
+				return nil, cerr
+			}
+		}
 	}
 
 	createReq := &pb.CreateOrgInviteReq{
-		OrgId:     orgID,
-		Email:     email,
+		OrgId: orgID,
+		Email: email,
+		// The mailbox: the gates match an account on it, and the pending
+		// index allows one invitation per (org, mailbox). "" for an open
+		// invitation (no address), written NULL.
+		EmailKey:  h.emailKeyFor(email),
 		Role:      req.GetRole(),
 		InvitedBy: inviter,
 		ExpiresAt: timestamppb.New(time.Now().Add(h.orgInviteTTL())),
@@ -717,7 +731,7 @@ func (h *AuthServiceHandler) ListMyInvites(ctx context.Context, _ *pb.ListMyInvi
 	if err != nil {
 		return nil, err
 	}
-	resp, err := h.Query.ListPendingInvitesForEmail(ctx, &pb.ListPendingInvitesForEmailReq{Email: email})
+	resp, err := h.Query.ListPendingInvitesForEmail(ctx, &pb.ListPendingInvitesForEmailReq{Email: email, EmailKey: h.emailKeyFor(email)})
 	if err != nil {
 		return nil, err
 	}
@@ -787,7 +801,7 @@ func (h *AuthServiceHandler) AcceptOrgInvite(ctx context.Context, req *pb.Accept
 	// in the claim's own WHERE (`AND email = :email`); it moves here because the
 	// claim is now keyed on the token, and the same opaque refusal covers it — a
 	// guesser must not learn that the token was good but the account was wrong.
-	if bound && invitedEmail != email {
+	if bound && !h.sameMailbox(invitedEmail, email) {
 		return nil, inviteInvalid(ctx)
 	}
 	if err := inviteVerifiedEmailGate(ctx, h, userID, pending.GetOrgId(), bound); err != nil {
@@ -809,6 +823,7 @@ func (h *AuthServiceHandler) AcceptOrgInvite(ctx context.Context, req *pb.Accept
 				TokenHash: tokenHash,
 				UserId:    userID,
 				Email:     email,
+				EmailKey:  h.emailKeyFor(email),
 			})
 		})
 		return txErr

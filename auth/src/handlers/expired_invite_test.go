@@ -42,6 +42,11 @@ func (m *inviteMock) CloseExpiredOrgInvite(ctx context.Context, in *pb.CloseExpi
 	return &pb.CloseExpiredOrgInviteResp{Id: "old"}, nil
 }
 
+// The mailbox's slot (email_aliases): nothing lapsed there.
+func (m *inviteMock) CloseExpiredOrgInviteOfMailbox(context.Context, *pb.CloseExpiredOrgInviteOfMailboxReq, ...grpc.CallOption) (*pb.CloseExpiredOrgInviteOfMailboxResp, error) {
+	return &pb.CloseExpiredOrgInviteOfMailboxResp{}, nil
+}
+
 func (m *inviteMock) CreateOrgInvite(ctx context.Context, in *pb.CreateOrgInviteReq, _ ...grpc.CallOption) (*pb.CreateOrgInviteResp, error) {
 	m.createCalls++
 	if m.createErr != nil {

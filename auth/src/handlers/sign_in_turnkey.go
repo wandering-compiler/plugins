@@ -58,7 +58,7 @@ func (h *AuthServiceHandler) SignIn(ctx context.Context, req *pb.SignInReq) (_ *
 	if err != nil {
 		return nil, err
 	}
-	userResp, err := h.Query.GetUserByEmail(ctx, &pb.GetUserByEmailReq{Email: normalizeEmail(req.GetEmail())})
+	userResp, err := h.Query.GetUserByEmail(ctx, h.userByEmailReq(req.GetEmail()))
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
 			attempt.outcome = pb.SignInOutcome_SIGN_IN_OUTCOME_UNKNOWN_ACCOUNT

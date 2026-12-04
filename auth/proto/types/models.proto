@@ -226,6 +226,32 @@ message User {
   // (ResetSignInAttempts). Base tier.
   int64 sign_in_failures = 15 [(w17.field) = { type: COUNTER, default_int: 0 }];
   google.protobuf.Timestamp sign_in_window_at = 16 [(w17.field) = { type: DATETIME, null: true }];
+
+  // email_key — the MAILBOX this account's address delivers to, and what
+  // "one account per address" is enforced on (unique). `email` above stays
+  // the address as given, the one mail goes to and the one shown; this key
+  // is the address lower-cased and, under `email_aliases: reject` (the
+  // default), with a provider's aliases folded: `+tag` dropped for the
+  // providers whose `+` is sub-addressing, dots dropped and googlemail.com
+  // made gmail.com for Gmail (handlers/email_key.go holds the table). Without
+  // it jane+1@gmail.com, jane+2@gmail.com and j.ane@gmail.com were three
+  // accounts — three verified sign-ups — for one inbox.
+  //
+  // Every lookup by address (sign-in, reset, OAuth linking, the invite
+  // gates) matches the typed address OR this key, the exact address first.
+  //
+  // NULL is a real state, and NULL never collides (the unique index ignores
+  // it):
+  //   - under `email_aliases: allow`, every account written: the address
+  //     itself is then the only key, and `email` is unique already;
+  //   - an account written before this column existed, until the boot
+  //     backfill (backfillEmailKeys) gives it its key;
+  //   - the LATER of two existing accounts whose keys collide: never merged,
+  //     the oldest holds the key, the later one keeps NULL and still signs in
+  //     with its exact address; the collision is reported with both ids.
+  //
+  // Base tier: the always-compiled SignIn reads it.
+  string email_key = 17 [(w17.field) = { type: CHAR, max_len: 320, null: true, unique: true }];
 }
 
 // BotTokenUse — where and for what a machine account's bearer token is used:
@@ -2011,6 +2037,12 @@ message OrgInvite {
       // assume (org_invite requires org_membership, whose UserRole indexes
       // are partial too).
       { unique: true, fields: [{ name: "org_id" }, { name: "email" }],
+        where: "accepted_at IS NULL AND closed_at IS NULL" },
+      // And one per (org, mailbox): an invitation to jane+1@gmail.com while
+      // jane@gmail.com holds one is the same person invited twice. The key
+      // is NULL for an open invitation, under `email_aliases: allow`, and
+      // for an invitation written before the column — none of which collide.
+      { unique: true, fields: [{ name: "org_id" }, { name: "email_key" }],
         where: "accepted_at IS NULL AND closed_at IS NULL" }
     ]
   };
@@ -2117,6 +2149,14 @@ message OrgInvite {
     (w17.field) = { type: TEXT, blank: true, default_string: "" },
     (w17.contrib.plugin_feature_field) = "product_roles"
   ];
+  // email_key — the invited address's mailbox (User.email_key), written
+  // with `email` and cleared with it. Every gate that matches an invitation
+  // to an address (the invite-only sign-up gate, accepting, the person's own
+  // list) matches `email` OR this key, so an invitation to jane@gmail.com
+  // admits the account jane+work@gmail.com. NULL for an open invitation,
+  // under `email_aliases: allow`, and for one written before the column
+  // (those match by `email` alone, and lapse at org_invite_ttl_hours).
+  string email_key = 16 [(w17.field) = { type: CHAR, max_len: 320, null: true }, (w17.db.column) = { index: true }];
 }
 
 // ── teams — groups of an organization's members that hold roles ──

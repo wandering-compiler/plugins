@@ -48,11 +48,29 @@ message CreateBotUserReq {
   // BotCreated's created_by and device_id.
   string created_by = 3;
   string thumbprint = 4;
+  // The address's mailbox (User.email_key, handlers/email_key.go); empty is
+  // written NULL (email_aliases: allow).
+  string email_key = 5 [(w17.field) = { type: CHAR, max_len: 320, null: true }];
 }
 message CreateBotUserResp {
   option (w17.contrib.plugin_feature) = "service_account";
   User user = 1;
 }
+
+message SetUserEmailKeyReq {
+  string user_id   = 1 [(w17.field) = { type: UUID }];
+  string email_key = 2 [(w17.field) = { type: CHAR, max_len: 320 }];
+}
+message SetUserEmailKeyResp { string user_id = 1; }
+
+message MoveUserEmailKeyReq {
+  // The older account, which takes the key.
+  string user_id   = 1 [(w17.field) = { type: UUID }];
+  // The newer account holding it now, which gives it up.
+  string holder_id = 2 [(w17.field) = { type: UUID }];
+  string email_key = 3 [(w17.field) = { type: CHAR, max_len: 320 }];
+}
+message MoveUserEmailKeyResp { string user_id = 1; }
 
 message CreateUserReq {
   string email         = 1 [(w17.field) = { type: EMAIL, max_len: 320 }];
@@ -64,6 +82,9 @@ message CreateUserReq {
   // PK + unique).
   string password_hash = 2 [(w17.field) = { type: PASSWORD }];
   reserved 3;
+  // The address's mailbox (User.email_key, handlers/email_key.go); empty is
+  // written NULL (email_aliases: allow).
+  string email_key = 4 [(w17.field) = { type: CHAR, max_len: 320, null: true }];
 }
 message CreateUserResp { User user = 1; }
 
@@ -1194,6 +1215,10 @@ message EraseUserReq {
   // 3 = revoked_by: the tokens are revoked by BeginUserErasure now.
   reserved 3;
   reserved "revoked_by";
+  // The placeholder's key (NULL under email_aliases: allow): the erased
+  // account's mailbox key goes with its address, so the mailbox can sign up
+  // again.
+  string email_key = 4 [(w17.field) = { type: CHAR, max_len: 320, null: true }];
 }
 message EraseUserResp {
   option (w17.contrib.plugin_feature) = "user_admin";
@@ -1211,6 +1236,9 @@ message UpdateUserReq {
   option (w17.contrib.plugin_feature) = "user_admin";
   string user_id = 1 [(w17.field) = { type: UUID }];
   string email   = 2 [(w17.field) = { type: EMAIL, max_len: 320 }];
+  // The address's mailbox (User.email_key, handlers/email_key.go); empty is
+  // written NULL (email_aliases: allow).
+  string email_key = 3 [(w17.field) = { type: CHAR, max_len: 320, null: true }];
 }
 message UpdateUserResp {
   option (w17.contrib.plugin_feature) = "user_admin";
@@ -1264,6 +1292,9 @@ message EraseOrgInviteAddressReq {
   // 2 = placeholder: the address is cleared (NULL), not re-addressed.
   reserved 2;
   reserved "placeholder";
+  // The erased address's mailbox: invitations to its aliases are its address
+  // too, and lose it the same way.
+  string email_key = 3 [(w17.field) = { type: CHAR, max_len: 320, blank: true }];
 }
 message EraseOrgInviteAddressResp {
   option (w17.contrib.plugin_feature) = "org_invite";
@@ -1748,6 +1779,9 @@ message CreateOrgInviteReq {
     (w17.field) = { type: TEXT, blank: true },
     (w17.contrib.plugin_feature_field) = "product_roles"
   ];
+  // The invited address's mailbox (OrgInvite.email_key); empty is written
+  // NULL (an open invitation, or email_aliases: allow).
+  string email_key = 11 [(w17.field) = { type: CHAR, max_len: 320, null: true }];
 }
 message CreateOrgInviteResp {
   option (w17.contrib.plugin_feature) = "org_invite";
@@ -1759,6 +1793,14 @@ message CloseExpiredOrgInviteReq {
   option (w17.contrib.plugin_feature) = "org_invite";
   string org_id = 1 [(w17.field) = { type: UUID }];
   string email  = 2 [(w17.field) = { type: EMAIL, max_len: 320 }];
+}
+message CloseExpiredOrgInviteOfMailboxReq {
+  option (w17.contrib.plugin_feature) = "org_invite";
+  string org_id    = 1 [(w17.field) = { type: UUID }];
+  string email_key = 2 [(w17.field) = { type: CHAR, max_len: 320 }];
+}
+message CloseExpiredOrgInviteOfMailboxResp {
+  option (w17.contrib.plugin_feature) = "org_invite";
 }
 message CloseExpiredOrgInviteResp {
   option (w17.contrib.plugin_feature) = "org_invite";
@@ -1774,6 +1816,8 @@ message BindOpenOrgInviteReq {
   option (w17.contrib.plugin_feature) = "org_invite";
   string token_hash = 1 [(w17.field) = { type: CHAR, max_len: 128 }];
   string email      = 2 [(w17.field) = { type: EMAIL, max_len: 320 }];
+  // The address's mailbox, bound with it; empty is written NULL.
+  string email_key  = 3 [(w17.field) = { type: CHAR, max_len: 320, null: true }];
 }
 message BindOpenOrgInviteResp {
   option (w17.contrib.plugin_feature) = "org_invite";
@@ -1792,6 +1836,8 @@ message ConsumeOrgInviteByTokenReq {
   // so a bind racing the acceptance cannot hand a bound invitation to a
   // different account.
   string email = 3 [(w17.field) = { type: EMAIL, max_len: 320 }];
+  // ... or one bound to the same mailbox (OrgInvite.email_key).
+  string email_key = 4 [(w17.field) = { type: CHAR, max_len: 320, blank: true }];
 }
 message ConsumeOrgInviteByTokenResp {
   option (w17.contrib.plugin_feature) = "org_invite";
@@ -2477,10 +2523,12 @@ service AuthMutation {
         dql:
           "INSERT INTO @module.User SET "
           "email = :email, "
+          "email_key = :email_key, "
           "password_hash = \'!\', "
           "kind = 1 "
           "RETURNING id AS user.id, "
           "          email AS user.email, "
+          "          email_key AS user.email_key, "
           "          created_at AS user.created_at, "
           "          password_hash AS user.password_hash, "
           "          ?feature(email_verification) email_verified_at AS user.email_verified_at, "
@@ -2523,9 +2571,11 @@ service AuthMutation {
         dql:
           "INSERT INTO @module.User SET "
           "email = :email, "
+          "email_key = :email_key, "
           "password_hash = :password_hash "
           "RETURNING id AS user.id, "
           "          email AS user.email, "
+          "          email_key AS user.email_key, "
           "          password_hash AS user.password_hash, "
           "          created_at AS user.created_at, "
           "          ?feature(email_verification) email_verified_at AS user.email_verified_at, "
@@ -2553,6 +2603,45 @@ service AuthMutation {
     };
   }
 
+
+  // SetUserEmailKey — the boot backfill (backfillEmailKeys) gives an account
+  // written before User.email_key its key. Only while it has none, so a
+  // replica that got there first wins and this one matches nothing
+  // (NotFound). Another account holding the key is the unique index's
+  // refusal (AlreadyExists): the collision rule decides, never this.
+  rpc SetUserEmailKey(SetUserEmailKeyReq) returns (SetUserEmailKeyResp) {
+    option (w17.db.method) = {
+      ops: {
+        name: "main"
+        dql:
+          "UPDATE @module.User SET email_key = :email_key "
+          "WHERE id = :user_id AND email_key IS NULL "
+          "RETURNING id AS user_id"
+      }
+    };
+  }
+
+  // MoveUserEmailKey — the collision rule when the key's holder is the
+  // NEWER account (it signed up between the deploy and the backfill reaching
+  // the older one): the key moves to the older account, the holder keeps a
+  // NULL key and its own address. One transaction, both guarded, so a holder
+  // that changed meanwhile moves nothing (NotFound) and the backfill reads
+  // again. Never a merge: both accounts stay as they are otherwise.
+  rpc MoveUserEmailKey(MoveUserEmailKeyReq) returns (MoveUserEmailKeyResp) {
+    option (w17.db.method) = {
+      ops: {
+        name: "release"
+        dql:  "UPDATE @module.User SET email_key = NULL WHERE id = :holder_id AND email_key = :email_key"
+      }
+      ops: {
+        name: "main"
+        dql:
+          "UPDATE @module.User SET email_key = :email_key "
+          "WHERE id = :user_id AND email_key IS NULL "
+          "RETURNING id AS user_id"
+      }
+    };
+  }
 
   // IssueToken — INSERT UserToken. The handler mints the token and
   // passes only its sha256 (token_hash); the token itself is never
@@ -4012,6 +4101,10 @@ service AuthMutation {
         dql:
           "UPDATE @module.User SET "
           "email = :email, "
+          // The new address's mailbox: an edit onto another account's
+          // alias is refused by the key's unique index, as an edit onto its
+          // address is by the address's.
+          "email_key = :email_key, "
           // ⚠️ `email_verified_at` records only THAT something was
           // verified, never WHICH address — so a verified account whose email
           // was changed stayed "verified" for an address it had never proved.
@@ -4115,6 +4208,7 @@ service AuthMutation {
         dql:
           "UPDATE @module.User SET "
           "email = :email, "
+          "email_key = :email_key, "
           "erased_at = NOW(), "
           "?feature(email_verification) email_verified_at = NULL "
           "WHERE id = :user_id AND erased_at IS NULL "
@@ -5517,12 +5611,12 @@ service AuthMutation {
       ops: {
         name: "pending"
         dql:
-          "UPDATE @module.OrgInvite SET email = NULL, expires_at = NOW() "
-          "WHERE email = :email AND accepted_at IS NULL AND expires_at > NOW()"
+          "UPDATE @module.OrgInvite SET email = NULL, email_key = NULL, expires_at = NOW() "
+          "WHERE (email = :email OR email_key = :email_key) AND accepted_at IS NULL AND expires_at > NOW()"
       }
       ops: {
         name: "main"
-        dql:  "UPDATE @module.OrgInvite SET email = NULL WHERE email = :email"
+        dql:  "UPDATE @module.OrgInvite SET email = NULL, email_key = NULL WHERE email = :email OR email_key = :email_key"
       }
     };
   }
@@ -5549,6 +5643,7 @@ service AuthMutation {
           "INSERT INTO @module.OrgInvite SET "
           "org_id = :org_id, "
           "email = :email, "
+          "email_key = :email_key, "
           "role = :role, "
           "invited_by = :invited_by, "
           "expires_at = :expires_at, "
@@ -5560,6 +5655,7 @@ service AuthMutation {
           "RETURNING id AS invite.id, "
           "          org_id AS invite.org_id, "
           "          email AS invite.email, "
+          "          email_key AS invite.email_key, "
           "          role AS invite.role, "
           "          invited_by AS invite.invited_by, "
           "          expires_at AS invite.expires_at, "
@@ -5602,7 +5698,7 @@ service AuthMutation {
       ops: {
         name: "main"
         dql:
-          "UPDATE @module.OrgInvite i SET email = :email "
+          "UPDATE @module.OrgInvite i SET email = :email, email_key = :email_key "
           "WHERE i.token_hash = :token_hash AND i.email IS NULL AND i.accepted_at IS NULL AND i.closed_at IS NULL AND i.expires_at > NOW() "
           "AND EXISTS (SELECT o.id FROM @module.Organization o WHERE o.id = i.org_id AND o.deleted_at IS NULL)"
       }
@@ -5630,7 +5726,7 @@ service AuthMutation {
         dql:
           "UPDATE @module.OrgInvite i SET "
           "accepted_at = NOW() "
-          "WHERE i.token_hash = :token_hash AND (i.email IS NULL OR i.email = :email) "
+          "WHERE i.token_hash = :token_hash AND (i.email IS NULL OR i.email = :email OR i.email_key = :email_key) "
           "AND i.accepted_at IS NULL AND i.closed_at IS NULL AND i.expires_at > NOW() "
           "AND EXISTS (SELECT o.id FROM @module.Organization o WHERE o.id = i.org_id AND o.deleted_at IS NULL) "
           "RETURNING id AS invite_id, org_id, role, email, metadata, role_snapshot, invited_by, "
@@ -5686,6 +5782,24 @@ service AuthMutation {
           "WHERE org_id = :org_id AND email = :email "
           "AND accepted_at IS NULL AND closed_at IS NULL AND expires_at <= NOW() "
           "RETURNING id"
+      }
+    };
+  }
+
+  // CloseExpiredOrgInviteOfMailbox — CloseExpiredOrgInvite for the second
+  // pending index, (org_id, email_key): a lapsed invitation to an alias of the
+  // address holds the mailbox's slot the same way. A statement of its own,
+  // without RETURNING, because the two can match two rows (an invitation
+  // written before the key matches by address only) and the first answers one.
+  rpc CloseExpiredOrgInviteOfMailbox(CloseExpiredOrgInviteOfMailboxReq) returns (CloseExpiredOrgInviteOfMailboxResp) {
+    option (w17.contrib.plugin_feature_rpc) = "org_invite";
+    option (w17.db.method) = {
+      ops: {
+        name: "main"
+        dql:
+          "UPDATE @module.OrgInvite SET closed_at = NOW() "
+          "WHERE org_id = :org_id AND email_key = :email_key "
+          "AND accepted_at IS NULL AND closed_at IS NULL AND expires_at <= NOW()"
       }
     };
   }
@@ -6553,9 +6667,11 @@ service AuthMutation {
         dql:
           "INSERT INTO @module.User SET "
           "email = :email, "
+          "email_key = :email_key, "
           "password_hash = \'!\' "
           "RETURNING id AS user.id, "
           "          email AS user.email, "
+          "          email_key AS user.email_key, "
           "          password_hash AS user.password_hash, "
           "          created_at AS user.created_at, "
           "          ?feature(email_verification) email_verified_at AS user.email_verified_at, "
@@ -6675,6 +6791,9 @@ message CreateAdminUserReq {
   // AccountCreated's created_by and device_id.
   string created_by = 2;
   string thumbprint = 3;
+  // The address's mailbox (User.email_key, handlers/email_key.go); empty is
+  // written NULL (email_aliases: allow).
+  string email_key = 4 [(w17.field) = { type: CHAR, max_len: 320, null: true }];
 }
 message CreateAdminUserResp {
   option (w17.contrib.plugin_feature) = "admin_accounts";

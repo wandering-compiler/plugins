@@ -87,6 +87,18 @@ Behaviour that is deliberate, and easy to build against wrongly.
 - **The first account to register gets the `first_user` roles**, typically every permission. On a deployment with open sign-up that is whoever registers first, so create the first account (seed it, or register it yourself) before the sign-up endpoint is reachable. The compiler asks you to say so: a `first_user` or `default` role that gets permissions through a wildcard in `include` or through `all_permissions` is refused unless it also sets `all_permissions_at_signup: true`; one that lists its methods one by one needs nothing. A role you remove from the declaration has its grants ended and its sign-up flags cleared on the next fixture apply, and a renamed key withdraws the old role — keep `key`, change `name` (the apply warns when accounts still hold it).
 - **Exactly one account is ever the bootstrap administrator.** The account that receives the `first_user` roles writes a `BootstrapClaim` row in its sign-up transaction. Concurrent first sign-ups get the default roles, and deleting every account later does not hand out the `first_user` roles again. Only a sign-up writes the claim: if the first account was seeded, or the deployment had users before rc.25, no claim exists, and deleting every account there makes the next sign-up the administrator again.
 
+**One account per mailbox: `email_aliases`**
+
+| setting | values | default |
+|---|---|---|
+| `email_aliases` | `reject` — aliases of an address are one mailbox; `allow` — every spelling but case is its own account | `reject` |
+
+- **Under `reject` an account is unique per mailbox, not per spelling.** jane+news@gmail.com, j.ane@gmail.com and jane@googlemail.com are jane@gmail.com's inbox, so while jane@gmail.com has an account none of them can register (`EMAIL_TAKEN`), each of them signs in to it, a password reset asked for one goes to it, an OAuth provider that verified one links to it, and an invitation to one admits the others. Folded: `+tag` for gmail.com, googlemail.com, outlook.com, hotmail.com, live.com, msn.com, icloud.com, me.com, mac.com, fastmail.com, fastmail.fm, proton.me, protonmail.com and pm.me; dots too, and googlemail.com as gmail.com, for Gmail. Every other domain keeps its `+` and dots: on an arbitrary mail server `a+b` may be a mailbox of its own.
+- **The address as typed is kept.** It is the one mail goes to and the one shown; the mailbox is a second column, `User.email_key`.
+- **Machine accounts count too.** ops+ci@gmail.com and ops+deploy@gmail.com are one mailbox: address bots on a domain that is not in the list above (your own), or set `email_aliases=allow`.
+- **Existing accounts get their key at boot,** in the background, oldest first. Two existing accounts on one mailbox are never merged: the older one holds the key, the later one keeps signing in with its own exact address, and the pair is reported (both user ids, no address) at every boot until you change or erase one of the two addresses.
+- **This changes behaviour for an existing project:** aliases are refused from the release that brings it. Set `email_aliases=allow` to keep the old behaviour.
+
 **OAuth sign-in**
 - **The callback never carries a session.** A browser sign-in runs in three steps:
   1. The page makes a PKCE verifier (43–128 random URL-safe characters), keeps it in `sessionStorage`, and calls `GET /auth/oauth/{provider}/authorize?code_challenge=<BASE64URL(SHA256(verifier))>&redirect_after=/where`.

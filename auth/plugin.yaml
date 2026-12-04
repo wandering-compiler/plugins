@@ -187,6 +187,10 @@ env:
     type: int
     default: "86400"
     description: "Lifetime (seconds) of an e-mail verification token (email_verification feature). Default 86400 = 24 hours. <= 0 falls back to the 24-hour default. Single-use; expiry enforced atomically at VerifyEmail time."
+  - name: email_aliases
+    type: string
+    default: reject
+    description: "Whether an address's aliases are one mailbox: reject (default) or allow. reject = an account is unique per MAILBOX, not per spelling: the address is lower-cased and, for the providers whose `+` is sub-addressing (gmail.com, googlemail.com, outlook.com, hotmail.com, live.com, msn.com, icloud.com, me.com, mac.com, fastmail.com, fastmail.fm, proton.me, protonmail.com, pm.me), a `+tag` is dropped; for Gmail the dots too, and googlemail.com is gmail.com. That key (User.email_key, unique) is what sign-up, ConfirmSignUp, OAuth account creation and linking, the admin's CreateAccount and UpdateAccount, machine accounts and invitations are matched on, so jane+1@gmail.com cannot register while jane@gmail.com has an account, signs in to it, and an invitation to either admits the other. The address as typed stays the one mail goes to and the one shown. allow = only case and surrounding spaces are ignored, the behaviour before this setting existed: every alias is its own account. Accounts that existed before get their key from a backfill at boot (oldest first); two of them on one mailbox are never merged — the oldest gets the key, the later one keeps signing in with its own exact address, and the collision is reported (both user ids) at every boot until an operator resolves it. Another value refuses the boot."
 
 features:
   - name: rbac
