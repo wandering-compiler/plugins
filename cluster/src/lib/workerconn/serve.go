@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/health"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 
 	"github.com/wandering-compiler/plugins/cluster/lib/tunnel"
 )
@@ -184,6 +186,7 @@ func openTunnel(ctx context.Context, cfg Config, register func(*grpc.Server), op
 	// of ending the worker (tunnel.RecoverServerOptions).
 	srv := grpc.NewServer(append(tunnel.WorkServerOptions(), opts...)...)
 	register(srv)
+	registerHealth(srv)
 	lis := tunnel.NewSingleConnListener(conn)
 	t := &servedTunnel{srv: srv, certRaw: leaf.Raw, ended: make(chan struct{})}
 	go func() {
@@ -192,4 +195,16 @@ func openTunnel(ctx context.Context, cfg Config, register func(*grpc.Server), op
 		close(t.ended)
 	}()
 	return t, nil
+}
+
+// registerHealth makes every worker answer grpc.health.v1 on its tunnel: a
+// call a deploy's `relay probe` can redeem a ticket with, through the relay,
+// without the project's code. The project's own health service wins — a
+// second registration of one service would panic, and the project knows
+// better than this package what "serving" means for its work.
+func registerHealth(srv *grpc.Server) {
+	if _, own := srv.GetServiceInfo()[healthpb.Health_ServiceDesc.ServiceName]; own {
+		return
+	}
+	healthpb.RegisterHealthServer(srv, health.NewServer())
 }
