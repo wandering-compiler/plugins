@@ -1,6 +1,6 @@
 name: cluster
 version: 0.2.0
-requires_w17: ">=1.17"
+requires_w17: ">=1.20"
 requires_sdk: v0.1.0-rc.73
 
 # v3 — explicit Go module anchor. Staging text-rewrites every
@@ -216,6 +216,19 @@ deploy:
     # the workers recorded under it reference it (Worker.relay_id, ON DELETE
     # RESTRICT). Deploying it again inserts a new live `local`.
     unregister_sql: "UPDATE {activation}_relay SET removed_at = CURRENT_TIMESTAMP, ended_key = CAST(id AS TEXT) WHERE name = 'local' AND removed_at IS NULL"
+  # Before traffic moves to the project's new version, one real lease from
+  # its network: ScheduleTask as the control plane (its certificate, the
+  # registered address, the minted pin), the grant's address dialled as a
+  # caller dials it, the ticket redeemed with a health call a worker answers.
+  # A worker admitted is not enough: on 2026-11-20 one was, and no caller in
+  # the stack could reach the relay.
+  verify:
+    - name: lease
+      description: "A real lease through the relay, from where the project's callers run."
+      image_of: relay
+      identities: [control-plane]
+      args: [probe, --management, "{address:relay.management}", --relay-fingerprint, "{fingerprint:relay}", --identity, "{dir:control-plane}", --label, "w17-deploy-{env}", --max-wait, 60s, --timeout, 90s]
+      timeout: 2m
 
 presets:
   admin:
