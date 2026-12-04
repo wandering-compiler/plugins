@@ -645,8 +645,12 @@ func (h *AuthServiceHandler) findOAuthAccount(ctx context.Context, providerID, s
 	}
 	// Canonicalise so the IdP-asserted email matches a password-signup
 	// account (and a later password signin) regardless of case.
+	//
+	// By the address or its mailbox (email_aliases): a provider asserting
+	// jane+x@gmail.com, verified, is the owner of jane@gmail.com's inbox, so
+	// it links to that account rather than creating a second one for it.
 	email = normalizeEmail(email)
-	u, err := h.Query.GetUserByEmail(ctx, &pb.GetUserByEmailReq{Email: email})
+	u, err := h.Query.GetUserByEmail(ctx, h.userByEmailReq(email))
 	if err := notFoundOK(err); err != nil {
 		return "", err
 	}
@@ -754,7 +758,7 @@ func (h *AuthServiceHandler) createOAuthAccount(ctx context.Context, providerID,
 }
 
 func (h *AuthServiceHandler) createOAuthUserTx(txCtx context.Context, email, hash string, roles signupRoles, emailVerified bool) (string, error) {
-	created, err := h.Mutation.CreateUser(txCtx, &pb.CreateUserReq{Email: email, PasswordHash: hash})
+	created, err := h.Mutation.CreateUser(txCtx, &pb.CreateUserReq{Email: email, EmailKey: h.emailKeyFor(email), PasswordHash: hash})
 	if err != nil {
 		return "", err
 	}

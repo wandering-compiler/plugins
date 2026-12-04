@@ -216,7 +216,7 @@ func (h *AuthServiceHandler) CreateAccount(ctx context.Context, req *pb.CreateAc
 			}
 		}
 		created, err := h.Mutation.CreateAdminUser(txCtx, &pb.CreateAdminUserReq{
-			Email: email, CreatedBy: operator, Thumbprint: requestThumbprint(txCtx),
+			Email: email, EmailKey: h.emailKeyFor(email), CreatedBy: operator, Thumbprint: requestThumbprint(txCtx),
 		})
 		if err != nil {
 			return err

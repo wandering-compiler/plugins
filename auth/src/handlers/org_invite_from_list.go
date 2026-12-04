@@ -40,7 +40,7 @@ func (h *AuthServiceHandler) AcceptMyOrgInvite(ctx context.Context, req *pb.Acce
 	}
 	// Found only if it is bound to the caller's address: another person's,
 	// an open one or an unknown id are the same opaque refusal.
-	found, err := h.Query.GetPendingOrgInviteForEmail(ctx, &pb.GetPendingOrgInviteForEmailReq{InviteId: req.GetInviteId(), Email: email})
+	found, err := h.Query.GetPendingOrgInviteForEmail(ctx, &pb.GetPendingOrgInviteForEmailReq{InviteId: req.GetInviteId(), Email: email, EmailKey: h.emailKeyFor(email)})
 	if status.Code(err) == codes.NotFound {
 		return nil, inviteInvalid(ctx)
 	}
@@ -59,6 +59,7 @@ func (h *AuthServiceHandler) AcceptMyOrgInvite(ctx context.Context, req *pb.Acce
 				TokenHash: tokenHash,
 				UserId:    userID,
 				Email:     email,
+				EmailKey:  h.emailKeyFor(email),
 			})
 		})
 		return txErr

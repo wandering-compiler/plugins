@@ -78,6 +78,11 @@ type noopQuery struct{ pb.AuthQueryClient }
 func (noopQuery) GetUserByEmail(ctx context.Context, req *pb.GetUserByEmailReq, _ ...grpc.CallOption) (*pb.GetUserByEmailResp, error) {
 	return &pb.GetUserByEmailResp{}, nil
 }
+
+// The email-key backfill RegisterPlugin starts reads one empty batch.
+func (noopQuery) ListUsersWithoutEmailKey(ctx context.Context, req *pb.ListUsersWithoutEmailKeyReq, _ ...grpc.CallOption) (*pb.ListUsersWithoutEmailKeyResp, error) {
+	return &pb.ListUsersWithoutEmailKeyResp{}, nil
+}
 func (noopQuery) GetUserByTokenWithPermissions(ctx context.Context, req *pb.GetUserByTokenWithPermissionsReq, _ ...grpc.CallOption) (*pb.GetUserByTokenWithPermissionsResp, error) {
 	return &pb.GetUserByTokenWithPermissionsResp{}, nil
 }

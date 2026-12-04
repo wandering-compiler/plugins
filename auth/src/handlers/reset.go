@@ -46,8 +46,9 @@ func (h *AuthServiceHandler) passwordResetTTL() time.Duration {
 // back to the caller: an error only an existing account can produce. Now
 // neither the clock nor the error channel says anything.
 func (h *AuthServiceHandler) RequestPasswordReset(ctx context.Context, req *pb.RequestPasswordResetReq) (*pb.RequestPasswordResetResp, error) {
-	email := normalizeEmail(req.GetEmail())
-	userResp, err := h.Query.GetUserByEmail(ctx, &pb.GetUserByEmailReq{Email: email})
+	// By the address or its mailbox: a reset asked for jane+1@gmail.com goes
+	// to the account of jane@gmail.com, whose inbox it is (email_aliases).
+	userResp, err := h.Query.GetUserByEmail(ctx, h.userByEmailReq(req.GetEmail()))
 	// Unknown email (or any lookup miss): no-op success — never reveal
 	// whether the account exists. A lookup that FAILED is answered the same,
 	// but the operator hears of it: otherwise a store outage answers every

@@ -21,7 +21,11 @@ import (
 // var so a test can stand in for the storage write.
 var signupCreateUser = func(ctx context.Context, h *AuthServiceHandler, _ *pb.SignUpReq, email, passwordHash string) (string, error) {
 	resp, err := h.Mutation.CreateUser(ctx, &pb.CreateUserReq{
-		Email:        email,
+		Email: email,
+		// One account per mailbox (email_aliases): the key's unique index
+		// refuses jane+1@gmail.com while jane@gmail.com has an account, as
+		// the address's refuses jane@gmail.com.
+		EmailKey:     h.emailKeyFor(email),
 		PasswordHash: passwordHash,
 	})
 	if err != nil {

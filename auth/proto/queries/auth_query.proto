@@ -25,8 +25,40 @@ import "w17/paging.proto";
 
 option go_package = "@project;@pkg";
 
-message GetUserByEmailReq  { string email = 1; }
+// email is the address as typed (normalised: lower-cased, trimmed);
+// email_key its mailbox (User.email_key), empty under `email_aliases: allow`
+// — an empty key matches no row, so the lookup is then the exact address
+// alone. The exact address wins when both match (an account whose key lost a
+// collision still signs in with its own address).
+message GetUserByEmailReq  { string email = 1; string email_key = 2; }
 message GetUserByEmailResp { User user = 1; }
+
+// ListUsersWithoutEmailKey — one batch of the boot backfill
+// (backfillEmailKeys): accounts with no email_key, oldest first, after the
+// keyset (after_created_at, after_id) of the previous batch. Oldest first
+// because the oldest account of a mailbox is the one that gets its key.
+message ListUsersWithoutEmailKeyReq {
+  google.protobuf.Timestamp after_created_at = 1 [(w17.field) = { type: DATETIME }];
+  // The nil UUID on the first batch, with after_created_at at the epoch.
+  string after_id = 2 [(w17.field) = { type: UUID }];
+  int32 limit = 3 [(w17.field) = { type: NUMBER, gte: 1, lte: 1000 }];
+}
+message UserWithoutEmailKey {
+  string id = 1;
+  string email = 2;
+  google.protobuf.Timestamp created_at = 3;
+}
+message ListUsersWithoutEmailKeyResp {
+  repeated UserWithoutEmailKey users = 1;
+}
+
+// GetUserByEmailKey — the account holding a mailbox's key, if any (the
+// backfill's collision check).
+message GetUserByEmailKeyReq { string email_key = 1 [(w17.field) = { type: CHAR, max_len: 320 }]; }
+message GetUserByEmailKeyResp {
+  string id = 1;
+  google.protobuf.Timestamp created_at = 2;
+}
 
 // token_hash is sha256(token) in hex, the form a token is stored in.
 // legacy_token is the token itself, which only finds a legacy row that
@@ -1649,6 +1681,8 @@ message GetPendingOrgInviteForEmailReq {
   option (w17.contrib.plugin_feature) = "invite_accept_from_list";
   string invite_id = 1 [(w17.field) = { type: UUID }];
   string email     = 2 [(w17.field) = { type: EMAIL, max_len: 320 }];
+  // The address's mailbox (OrgInvite.email_key); empty = the address alone.
+  string email_key = 3 [(w17.field) = { type: CHAR, max_len: 320, blank: true }];
 }
 message GetPendingOrgInviteForEmailResp {
   option (w17.contrib.plugin_feature) = "invite_accept_from_list";
@@ -1683,6 +1717,8 @@ message ListOrgInvitesByOrgResp {
 message ListPendingInvitesForEmailReq {
   option (w17.contrib.plugin_feature) = "org_invite";
   string email = 1 [(w17.field) = { type: EMAIL, max_len: 320 }];
+  // The address's mailbox (OrgInvite.email_key); empty = the address alone.
+  string email_key = 2 [(w17.field) = { type: CHAR, max_len: 320, blank: true }];
 }
 // Carries the ORG NAME, not just its id. This backs the "you have been
 // invited to X" list a person sees in their own account, and an
@@ -2262,6 +2298,32 @@ message CountTeamRoleGrantsResp {
 }
 
 service AuthQuery {
+  rpc ListUsersWithoutEmailKey(ListUsersWithoutEmailKeyReq) returns (ListUsersWithoutEmailKeyResp) {
+    option (w17.db.method) = {
+      ops: {
+        name: "main"
+        // Keyset over (created_at, id): an account whose key collided stays
+        // NULL, and an OFFSET would page over it again and again.
+        dql:
+          "SELECT u.id AS id, u.email AS email, u.created_at AS created_at "
+          "FROM @module.User u "
+          "WHERE u.email_key IS NULL "
+          "AND (u.created_at > :after_created_at OR (u.created_at = :after_created_at AND u.id > :after_id)) "
+          "ORDER BY u.created_at ASC, u.id ASC "
+          "LIMIT :limit"
+      }
+    };
+  }
+
+  rpc GetUserByEmailKey(GetUserByEmailKeyReq) returns (GetUserByEmailKeyResp) {
+    option (w17.db.method) = {
+      ops: {
+        name: "main"
+        dql: "SELECT u.id AS id, u.created_at AS created_at FROM @module.User u WHERE u.email_key = :email_key"
+      }
+    };
+  }
+
   rpc GetUserByEmail(GetUserByEmailReq) returns (GetUserByEmailResp) {
     option (w17.db.method) = {
       ops: {
@@ -2281,6 +2343,7 @@ service AuthQuery {
         dql:
           "SELECT u.id AS user.id, "
           "       u.email AS user.email, "
+          "       u.email_key AS user.email_key, "
           "       u.password_hash AS user.password_hash, "
           "       u.created_at AS user.created_at, "
           "       ?feature(service_account) u.kind AS user.kind, "
@@ -2302,7 +2365,13 @@ service AuthQuery {
           "       ?feature(bot_token_guard) u.allowed_cidrs AS user.allowed_cidrs, "
           "       u.sign_in_failures AS user.sign_in_failures, "
           "       u.sign_in_window_at AS user.sign_in_window_at "
-          "FROM @module.User u WHERE u.email = :email"
+          // The typed address OR its mailbox's key, the exact address first:
+          // two rows can match only when the key's holder is another account
+          // than the one whose address this is (a collision the backfill left
+          // with a NULL key), and that one is who the address names.
+          "FROM @module.User u WHERE u.email = :email OR u.email_key = :email_key "
+          "ORDER BY CASE WHEN u.email = :email THEN 0 ELSE 1 END ASC "
+          "LIMIT 1"
       }
     };
   }
@@ -2314,6 +2383,7 @@ service AuthQuery {
         dql:
           "SELECT u.id AS user.id, "
           "       u.email AS user.email, "
+          "       u.email_key AS user.email_key, "
           "       u.password_hash AS user.password_hash, "
           "       ?feature(service_account) u.kind AS user.kind, "
           "       u.created_at AS user.created_at, "
@@ -2394,6 +2464,7 @@ service AuthQuery {
         dql:
           "SELECT u.id AS user.id, "
           "       u.email AS user.email, "
+          "       u.email_key AS user.email_key, "
           "       u.password_hash AS user.password_hash, "
           "       ?feature(service_account) u.kind AS user.kind, "
           "       ?feature(user_admin) u.disabled_at AS user.disabled_at, "
@@ -2524,7 +2595,7 @@ service AuthQuery {
       ops: {
         name: "main"
         dql:
-          "SELECT u.id AS id, u.email AS email, "
+          "SELECT u.id AS id, u.email AS email, u.email_key AS email_key, "
           "       ?feature(service_account) u.kind AS kind, "
           "       ?feature(user_admin) u.disabled_at AS disabled_at, "
           "       u.created_at AS created_at, "
@@ -2596,7 +2667,7 @@ service AuthQuery {
       ops: {
         name: "main"
         dql:
-          "SELECT u.id AS id, u.email AS email, "
+          "SELECT u.id AS id, u.email AS email, u.email_key AS email_key, "
           "       u.kind AS kind, "
           "       u.disabled_at AS disabled_at, "
           "       u.created_at AS created_at, "
@@ -3032,6 +3103,7 @@ service AuthQuery {
           "       ?unless(oauth_server) NULL AS oauth_grant_id, "
           "       t.mcp_only AS mcp_only, "
           "       u.email AS user.email, "
+          "       u.email_key AS user.email_key, "
           "       u.password_hash AS user.password_hash, "
           "       u.created_at AS user.created_at, "
           "       ?feature(email_verification) u.email_verified_at AS user.email_verified_at, "
@@ -3433,6 +3505,7 @@ service AuthQuery {
         dql:
           "SELECT u.id AS user.id, "
           "       u.email AS user.email, "
+          "       u.email_key AS user.email_key, "
           "       u.password_hash AS user.password_hash, "
           "       ?feature(service_account) u.kind AS user.kind, "
           // email_verified_at (`email_verification`): without it
@@ -4268,7 +4341,7 @@ service AuthQuery {
           "       i.token_hash AS token_hash "
           "FROM @module.OrgInvite i "
           "JOIN @module.Organization o ON o.id = i.org_id "
-          "WHERE i.id = :invite_id AND i.email = :email AND i.accepted_at IS NULL AND i.closed_at IS NULL AND i.expires_at > NOW() AND o.deleted_at IS NULL "
+          "WHERE i.id = :invite_id AND (i.email = :email OR i.email_key = :email_key) AND i.accepted_at IS NULL AND i.closed_at IS NULL AND i.expires_at > NOW() AND o.deleted_at IS NULL "
           "LIMIT 1"
       }
     };
@@ -4283,6 +4356,7 @@ service AuthQuery {
           "SELECT i.id AS id, "
           "       i.org_id AS org_id, "
           "       i.email AS email, "
+          "       i.email_key AS email_key, "
           "       i.role AS role, "
           "       i.invited_by AS invited_by, "
           "       i.expires_at AS expires_at, "
@@ -4327,7 +4401,7 @@ service AuthQuery {
           "       ?feature(product_roles) i.product_roles AS product_roles "
           "FROM @module.OrgInvite i "
           "JOIN @module.Organization o ON o.id = i.org_id "
-          "WHERE i.email = :email AND i.accepted_at IS NULL AND i.closed_at IS NULL AND i.expires_at > NOW() AND o.deleted_at IS NULL "
+          "WHERE (i.email = :email OR i.email_key = :email_key) AND i.accepted_at IS NULL AND i.closed_at IS NULL AND i.expires_at > NOW() AND o.deleted_at IS NULL "
           "ORDER BY i.created_at DESC"
       }
     };
@@ -4912,6 +4986,7 @@ service AuthQuery {
         dql:
           "SELECT u.id AS user.id, "
           "       u.email AS user.email, "
+          "       u.email_key AS user.email_key, "
           "       ?feature(service_account) u.kind AS user.kind, "
           "       u.created_at AS user.created_at, "
           "       u.password_hash AS user.password_hash, "

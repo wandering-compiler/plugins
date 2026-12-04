@@ -269,6 +269,10 @@ func (m *mintMock) CloseExpiredOrgInvite(_ context.Context, _ *pb.CloseExpiredOr
 	return &pb.CloseExpiredOrgInviteResp{}, nil
 }
 
+func (m *mintMock) CloseExpiredOrgInviteOfMailbox(context.Context, *pb.CloseExpiredOrgInviteOfMailboxReq, ...grpc.CallOption) (*pb.CloseExpiredOrgInviteOfMailboxResp, error) {
+	return &pb.CloseExpiredOrgInviteOfMailboxResp{}, nil
+}
+
 func (m *mintMock) CreateOrgInvite(_ context.Context, in *pb.CreateOrgInviteReq, _ ...grpc.CallOption) (*pb.CreateOrgInviteResp, error) {
 	m.storedHash = in.GetTokenHash()
 	m.storedEmail = in.GetEmail()

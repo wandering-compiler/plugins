@@ -430,7 +430,7 @@ func (h *AuthServiceHandler) underBotOrgLock(txCtx context.Context) (context.Con
 func (h *AuthServiceHandler) createBotUserTx(txCtx context.Context, email, orgID, roleID string, writeKind membershipWrite) (string, error) {
 	// The operator and their device, for BotCreated.
 	operator, _ := callerUserID(txCtx)
-	req := &pb.CreateBotUserReq{Email: email, CreatedBy: operator, Thumbprint: requestThumbprint(txCtx)}
+	req := &pb.CreateBotUserReq{Email: email, EmailKey: h.emailKeyFor(email), CreatedBy: operator, Thumbprint: requestThumbprint(txCtx)}
 	created, err := h.Mutation.CreateBotUser(txCtx, req)
 	if err != nil {
 		return "", err

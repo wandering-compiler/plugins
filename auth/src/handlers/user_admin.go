@@ -84,7 +84,9 @@ func (h *AuthServiceHandler) UpdateAccount(ctx context.Context, req *pb.UpdateAc
 		}
 		return nil, err
 	}
-	resp, err := h.Mutation.UpdateUser(txCtx, &pb.UpdateUserReq{UserId: userID, Email: email})
+	// The new address's mailbox with it: an edit onto another account's alias
+	// is refused by the key's unique index (email_aliases).
+	resp, err := h.Mutation.UpdateUser(txCtx, &pb.UpdateUserReq{UserId: userID, Email: email, EmailKey: h.emailKeyFor(email)})
 	if err != nil {
 		return fail(err)
 	}
@@ -238,7 +240,7 @@ func (h *AuthServiceHandler) eraseUser(ctx context.Context, userID, operator str
 		return err
 	}
 	if user.GetErasedAt() == nil {
-		if _, err := h.Mutation.EraseUser(txCtx, &pb.EraseUserReq{UserId: userID, Email: placeholder}); notFoundOK(err) != nil {
+		if _, err := h.Mutation.EraseUser(txCtx, &pb.EraseUserReq{UserId: userID, Email: placeholder, EmailKey: h.emailKeyFor(placeholder)}); notFoundOK(err) != nil {
 			rollback()
 			return err
 		}

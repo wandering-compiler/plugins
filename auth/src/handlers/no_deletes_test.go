@@ -150,9 +150,10 @@ func TestEveryFormerDeleteIsAGuardedStateChange(t *testing.T) {
 			"WHERE id = :id AND removed_at IS NULL RETURNING id AS membership_id",
 		},
 		// org_invite
-		"CloseExpiredOrgInvite": {"UPDATE @module.OrgInvite SET closed_at = NOW() WHERE org_id = :org_id AND email = :email AND accepted_at IS NULL AND closed_at IS NULL AND expires_at <= NOW() RETURNING id"},
-		"CloseOrgInvite":        {"UPDATE @module.OrgInvite SET closed_at = NOW(), closed_by = :closed_by WHERE id = :invite_id AND org_id = :org_id AND accepted_at IS NULL AND closed_at IS NULL RETURNING id AS invite_id"},
-		"CloseOrgInvitesOfOrg":  {"UPDATE @module.OrgInvite SET closed_at = NOW(), closed_by = :closed_by WHERE org_id = :org_id AND accepted_at IS NULL AND closed_at IS NULL"},
+		"CloseExpiredOrgInvite":          {"UPDATE @module.OrgInvite SET closed_at = NOW() WHERE org_id = :org_id AND email = :email AND accepted_at IS NULL AND closed_at IS NULL AND expires_at <= NOW() RETURNING id"},
+		"CloseExpiredOrgInviteOfMailbox": {"UPDATE @module.OrgInvite SET closed_at = NOW() WHERE org_id = :org_id AND email_key = :email_key AND accepted_at IS NULL AND closed_at IS NULL AND expires_at <= NOW()"},
+		"CloseOrgInvite":                 {"UPDATE @module.OrgInvite SET closed_at = NOW(), closed_by = :closed_by WHERE id = :invite_id AND org_id = :org_id AND accepted_at IS NULL AND closed_at IS NULL RETURNING id AS invite_id"},
+		"CloseOrgInvitesOfOrg":           {"UPDATE @module.OrgInvite SET closed_at = NOW(), closed_by = :closed_by WHERE org_id = :org_id AND accepted_at IS NULL AND closed_at IS NULL"},
 	} {
 		body, ok := m[name]
 		if !ok {
@@ -195,7 +196,7 @@ func TestEveryWriteThatUsesARowSkipsAnEndedOne(t *testing.T) {
 		"ConsumeRecoveryCode":        "AND used_at IS NULL AND revoked_at IS NULL",
 		"RecordPendingSignUpAttempt": "WHERE id = :pending_id AND claimed_at IS NULL AND superseded_at IS NULL AND expires_at > NOW()",
 		"BindOpenOrgInvite":          "WHERE i.token_hash = :token_hash AND i.email IS NULL AND i.accepted_at IS NULL AND i.closed_at IS NULL AND i.expires_at > NOW() AND EXISTS (SELECT o.id FROM @module.Organization o WHERE o.id = i.org_id AND o.deleted_at IS NULL)",
-		"ConsumeOrgInviteByToken":    "WHERE i.token_hash = :token_hash AND (i.email IS NULL OR i.email = :email) AND i.accepted_at IS NULL AND i.closed_at IS NULL AND i.expires_at > NOW() AND EXISTS (SELECT o.id FROM @module.Organization o WHERE o.id = i.org_id AND o.deleted_at IS NULL)",
+		"ConsumeOrgInviteByToken":    "WHERE i.token_hash = :token_hash AND (i.email IS NULL OR i.email = :email OR i.email_key = :email_key) AND i.accepted_at IS NULL AND i.closed_at IS NULL AND i.expires_at > NOW() AND EXISTS (SELECT o.id FROM @module.Organization o WHERE o.id = i.org_id AND o.deleted_at IS NULL)",
 		"SetOrgMembershipKind":       "WHERE id = :id AND removed_at IS NULL",
 		"UpdateRole":                 "WHERE id = :role_id AND deleted_at IS NULL",
 		"UpdateOrganization":         "WHERE id = :id AND deleted_at IS NULL",
@@ -538,6 +539,11 @@ func (o *orgTables) CreateOrgInvite(_ context.Context, in *pb.CreateOrgInviteReq
 	i := &inviteRow{id: o.id("inv"), orgID: in.GetOrgId(), email: in.GetEmail(), role: in.GetRole(), tokenHash: in.GetTokenHash(), snapshot: in.GetRoleSnapshot(), expiresAt: in.GetExpiresAt().AsTime()}
 	o.invites = append(o.invites, i)
 	return &pb.CreateOrgInviteResp{Invite: &pb.OrgInvite{Id: i.id, OrgId: i.orgID, Email: i.email, Role: i.role}}, nil
+}
+
+// The mailbox's slot: the rows keep no key here, so nothing matches it.
+func (o *orgTables) CloseExpiredOrgInviteOfMailbox(context.Context, *pb.CloseExpiredOrgInviteOfMailboxReq, ...grpc.CallOption) (*pb.CloseExpiredOrgInviteOfMailboxResp, error) {
+	return &pb.CloseExpiredOrgInviteOfMailboxResp{}, nil
 }
 
 func (o *orgTables) CloseExpiredOrgInvite(_ context.Context, in *pb.CloseExpiredOrgInviteReq, _ ...grpc.CallOption) (*pb.CloseExpiredOrgInviteResp, error) {
