@@ -8,8 +8,6 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/descriptorpb"
 
-	w17pb "github.com/wandering-compiler/sdk/go/pb/w17"
-
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
 )
 
@@ -112,7 +110,7 @@ func TestSecretEvents_CarryTheSealedField(t *testing.T) {
 			t.Errorf("AuthMutation.%s does not exist", rpc)
 			continue
 		}
-		emit, _ := proto.GetExtension(m.Options(), w17pb.E_EventEmit).(*w17pb.EmitConfig)
+		emit := firstEmit(m.Options())
 		mapped := map[string]string{}
 		for _, f := range emit.GetPayload().GetFields() {
 			mapped[f.GetKey()] = f.GetValue()
