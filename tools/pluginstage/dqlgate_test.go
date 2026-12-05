@@ -264,3 +264,16 @@ func TestDQL_AGateOnlyWhereStagingCanCutIt(t *testing.T) {
 		t.Fatalf("err = %v, want the gate in a SELECT's WHERE reported", err)
 	}
 }
+
+// The service gate is read under both spellings: plugin_feature_svc, and
+// plugin_feature_service, its name from w17 0.3 (both accepted until 0.4).
+func TestServiceGate_BothSpellings(t *testing.T) {
+	for _, src := range []string{
+		`  option (w17.contrib.plugin_feature_svc) = "brevo";`,
+		`  option (w17.contrib.plugin_feature_service) = "brevo";`,
+	} {
+		if m := reServiceGate.FindStringSubmatch(src); m == nil || m[1] != "brevo" {
+			t.Errorf("%s: gate not read (%v)", src, m)
+		}
+	}
+}

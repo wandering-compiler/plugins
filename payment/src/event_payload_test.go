@@ -25,7 +25,7 @@ func TestEventEmitPayloads_MapEveryEventFieldFromASourceOfItsType(t *testing.T) 
 	emits := 0
 	for i := 0; i < methods.Len(); i++ {
 		m := methods.Get(i)
-		emit, _ := proto.GetExtension(m.Options(), w17pb.E_EventEmit).(*w17pb.EmitConfig)
+		emit := firstEmit(m.Options())
 		if emit == nil || emit.GetEvent() == "" {
 			continue
 		}
@@ -102,7 +102,7 @@ func TestSubscriptionStarted_CarriesTheCreatedStatus(t *testing.T) {
 		t.Fatalf("SubscriptionStarted.status = %v, want a Subscription.Status field", f)
 	}
 	m := pb.File_mutations_payment_mutation_proto.Services().ByName("PaymentMutation").Methods().ByName("CreateSubscription")
-	emit, _ := proto.GetExtension(m.Options(), w17pb.E_EventEmit).(*w17pb.EmitConfig)
+	emit := firstEmit(m.Options())
 	for _, pf := range emit.GetPayload().GetFields() {
 		if pf.GetKey() == "status" {
 			if pf.GetValue() != "$response.subscription.status" {
@@ -177,7 +177,7 @@ func TestEvents_EachIsEmittedByTheWriteThatRecordsIt(t *testing.T) {
 			t.Errorf("PaymentMutation.%s does not exist", name)
 			continue
 		}
-		emit, _ := proto.GetExtension(m.Options(), w17pb.E_EventEmit).(*w17pb.EmitConfig)
+		emit := firstEmit(m.Options())
 		if emit.GetEvent() != w {
 			t.Errorf("%s emits %q, want %s", name, emit.GetEvent(), w)
 		}

@@ -44,7 +44,7 @@ var (
 	reFieldGate   = regexp.MustCompile(`plugin_feature_field\)\s*=\s*"(\w+)"`)
 	reMessageGate = regexp.MustCompile(`option\s+\(w17\.contrib\.plugin_feature\)\s*=\s*"(\w+)"`)
 	reService     = regexp.MustCompile(`(?m)^service (\w+) \{`)
-	reServiceGate = regexp.MustCompile(`plugin_feature_svc\)\s*=\s*"(\w+)"`)
+	reServiceGate = regexp.MustCompile(`plugin_feature_(?:svc|service)\)\s*=\s*"(\w+)"`)
 	reRPC         = regexp.MustCompile(`(?m)^\s*rpc (\w+)\(\s*(?:stream\s+)?([\w.]+)\s*\)`)
 	reRPCGate     = regexp.MustCompile(`plugin_feature_rpc\)\s*=\s*"(\w+)"`)
 	reDQL         = regexp.MustCompile(`dql:\s*((?:"(?:[^"\\]|\\.)*"\s*)+)`)
