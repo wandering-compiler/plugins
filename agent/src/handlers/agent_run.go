@@ -97,6 +97,9 @@ func (h *AgentServiceHandler) RunAgent(srv grpc.BidiStreamingServer[pb.RunAgentR
 	// Once at the start rather than per turn: a limit that fails mid-run would
 	// abandon a conversation that has already spent tool calls, and the
 	// per-turn budget a caller wants for that is `Limits` on the Start message.
+	if err := checkImages(start.GetMessages(), false); err != nil {
+		return err
+	}
 	if err := h.admitSpend(srv.Context(), start.GetUsageScope(), start.GetUsageLabels()); err != nil {
 		return err
 	}

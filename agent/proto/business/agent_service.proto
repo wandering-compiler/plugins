@@ -36,7 +36,8 @@ message CompleteReq {
   string instructions = 2;
 
   // The conversation so far, oldest first, ending with the turn to answer.
-  // Text only.
+  // A user message may carry images (Message.images) for a vision-capable
+  // model.
   repeated Message messages = 3;
 
   // What SHAPE the answer must take.
