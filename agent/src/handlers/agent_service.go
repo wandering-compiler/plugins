@@ -8,8 +8,10 @@ package handlers
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"math"
+	"net/url"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -63,6 +65,9 @@ func (h *AgentServiceHandler) Complete(ctx context.Context, req *pb.CompleteReq)
 	}
 	clean, err := h.FinalText.run(req.GetFinalText())
 	if err != nil {
+		return nil, err
+	}
+	if err := checkImages(req.GetMessages(), true); err != nil {
 		return nil, err
 	}
 
@@ -236,12 +241,74 @@ func saturate32(n int64) int32 {
 func messagesFrom(in []*pb.Message) []llm.Message {
 	out := make([]llm.Message, 0, len(in))
 	for _, msg := range in {
-		out = append(out, llm.Message{
+		m := llm.Message{
 			Assistant: msg.GetRole() == pb.Role_ROLE_ASSISTANT,
 			Text:      msg.GetText(),
-		})
+		}
+		for _, img := range msg.GetImages() {
+			m.Images = append(m.Images, llm.Image{
+				Data:      img.GetData(),
+				MediaType: img.GetMediaType(),
+				URL:       img.GetUrl(),
+				Detail:    map[pb.ImageDetail]string{pb.ImageDetail_IMAGE_DETAIL_LOW: "low", pb.ImageDetail_IMAGE_DETAIL_HIGH: "high"}[img.GetDetail()],
+			})
+		}
+		out = append(out, m)
 	}
 	return out
+}
+
+// Image limits: what one message may show the model.
+const (
+	maxImagesPerMessage = 50
+	maxImageBytes       = 20 << 20
+)
+
+// imageTypes are the formats a vision model reads.
+var imageTypes = map[string]bool{"image/jpeg": true, "image/png": true, "image/webp": true, "image/gif": true}
+
+// checkImages refuses images a call cannot carry: on RunAgent at all, on an
+// assistant message, without data or url, data without a known media_type
+// or over the size, a url that is not https, too many in one message.
+func checkImages(msgs []*pb.Message, allowed bool) error {
+	for i, msg := range msgs {
+		imgs := msg.GetImages()
+		if len(imgs) == 0 {
+			continue
+		}
+		where := fmt.Sprintf("agent: messages[%d]", i)
+		switch {
+		case !allowed:
+			return status.Errorf(codes.InvalidArgument, "%s: RunAgent takes no images — send them to Complete or CompleteStream", where)
+		case msg.GetRole() != pb.Role_ROLE_USER:
+			return status.Errorf(codes.InvalidArgument, "%s: only a user message carries images", where)
+		case len(imgs) > maxImagesPerMessage:
+			return status.Errorf(codes.InvalidArgument, "%s: %d images, at most %d", where, len(imgs), maxImagesPerMessage)
+		}
+		for j, img := range imgs {
+			at := fmt.Sprintf("%s.images[%d]", where, j)
+			switch src := img.GetSource().(type) {
+			case *pb.Image_Data:
+				if len(src.Data) == 0 {
+					return status.Errorf(codes.InvalidArgument, "%s: empty data", at)
+				}
+				if len(src.Data) > maxImageBytes {
+					return status.Errorf(codes.InvalidArgument, "%s: %d bytes, at most %d", at, len(src.Data), maxImageBytes)
+				}
+				if !imageTypes[img.GetMediaType()] {
+					return status.Errorf(codes.InvalidArgument, "%s: media_type %q — image/jpeg, image/png, image/webp or image/gif", at, img.GetMediaType())
+				}
+			case *pb.Image_Url:
+				u, err := url.Parse(src.Url)
+				if err != nil || u.Scheme != "https" || u.Host == "" {
+					return status.Errorf(codes.InvalidArgument, "%s: url must be an https URL the model provider can fetch", at)
+				}
+			default:
+				return status.Errorf(codes.InvalidArgument, "%s: neither data nor url", at)
+			}
+		}
+	}
+	return nil
 }
 
 // effortName maps the enum onto the provider's vocabulary. UNSPECIFIED becomes

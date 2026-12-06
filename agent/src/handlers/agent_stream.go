@@ -32,6 +32,9 @@ func (h *AgentServiceHandler) CompleteStream(req *pb.CompleteReq, srv grpc.Serve
 		return err
 	}
 
+	if err := checkImages(req.GetMessages(), true); err != nil {
+		return err
+	}
 	m := h.modelFor(req)
 
 	// As in Complete: a stream whose context has already ended sends nothing,

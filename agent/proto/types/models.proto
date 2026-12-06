@@ -107,11 +107,44 @@ enum Role {
   ROLE_ASSISTANT   = 2;
 }
 
-// Message is one thing somebody said. Text only, deliberately: the engine
-// carries no attachments and no tool-call records across a turn.
+// Message is one thing somebody said: text, and on a user message of
+// Complete / CompleteStream the pictures they show the model. The engine
+// carries no tool-call records across a turn, and RunAgent takes no images.
 message Message {
   Role   role = 1;
   string text = 2;
+
+  // images — pictures a USER message shows a vision-capable model, after its
+  // text. Complete and CompleteStream only (RunAgent refuses them), at most
+  // 50 per message. Their tokens are counted in ModelUsage.input_tokens like
+  // the text's, so usage accounting and scope limits apply unchanged.
+  repeated Image images = 3;
+}
+
+// Image is one picture: its bytes, or an https URL the model provider
+// fetches (the plugin never does).
+message Image {
+  oneof source {
+    // data — the picture itself, at most 20 MiB; media_type says which
+    // format.
+    bytes data = 1;
+    // url — an https URL of the picture, fetched by the model provider.
+    string url = 2;
+  }
+  // media_type of data: image/jpeg, image/png, image/webp or image/gif.
+  // Ignored for a url.
+  string media_type = 3;
+  // detail — how closely the model looks: LOW is cheaper and enough to
+  // classify a picture; HIGH reads fine detail. UNSPECIFIED is the
+  // provider's own choice.
+  ImageDetail detail = 4;
+}
+
+// ImageDetail is the resolution a model reads an image at.
+enum ImageDetail {
+  IMAGE_DETAIL_UNSPECIFIED = 0;
+  IMAGE_DETAIL_LOW         = 1;
+  IMAGE_DETAIL_HIGH        = 2;
 }
 
 // ModelUsage is what a call cost in TOKENS. It is deliberately not money.

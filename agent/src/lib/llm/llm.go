@@ -18,12 +18,14 @@ package llm
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/openai/openai-go/v2"
 	"github.com/openai/openai-go/v2/option"
+	"github.com/openai/openai-go/v2/packages/param"
 	"github.com/openai/openai-go/v2/packages/ssestream"
 	"github.com/openai/openai-go/v2/responses"
 	"github.com/openai/openai-go/v2/shared"
@@ -127,6 +129,18 @@ type Message struct {
 	// Assistant reports whether the model said it; false means the user did.
 	Assistant bool
 	Text      string
+	// Images are pictures a user message shows the model, after its text.
+	Images []Image
+}
+
+// Image is one picture of a user message: Data with its MediaType, or a URL
+// the provider fetches. Detail is "low", "high" or "" (the provider's
+// choice).
+type Image struct {
+	Data      []byte
+	MediaType string
+	URL       string
+	Detail    string
 }
 
 // Usage is what a call cost in tokens. Deliberately not money: prices change
@@ -263,9 +277,38 @@ func inputFrom(history []Message) []responses.ResponseInputItemUnionParam {
 		if msg.Assistant {
 			role = responses.EasyInputMessageRoleAssistant
 		}
-		out = append(out, responses.ResponseInputItemParamOfMessage(msg.Text, role))
+		if len(msg.Images) == 0 || msg.Assistant {
+			out = append(out, responses.ResponseInputItemParamOfMessage(msg.Text, role))
+			continue
+		}
+		content := make(responses.ResponseInputMessageContentListParam, 0, len(msg.Images)+1)
+		if msg.Text != "" {
+			content = append(content, responses.ResponseInputContentUnionParam{
+				OfInputText: &responses.ResponseInputTextParam{Text: msg.Text}})
+		}
+		for _, img := range msg.Images {
+			content = append(content, responses.ResponseInputContentUnionParam{OfInputImage: inputImage(img)})
+		}
+		out = append(out, responses.ResponseInputItemParamOfMessage(content, role))
 	}
 	return out
+}
+
+// inputImage is one image as the Responses API takes it: a data URL of the
+// bytes, or the URL itself.
+func inputImage(img Image) *responses.ResponseInputImageParam {
+	url := img.URL
+	if len(img.Data) > 0 {
+		url = "data:" + img.MediaType + ";base64," + base64.StdEncoding.EncodeToString(img.Data)
+	}
+	detail := responses.ResponseInputImageDetailAuto
+	switch img.Detail {
+	case "low":
+		detail = responses.ResponseInputImageDetailLow
+	case "high":
+		detail = responses.ResponseInputImageDetailHigh
+	}
+	return &responses.ResponseInputImageParam{ImageURL: param.NewOpt(url), Detail: detail}
 }
 
 func textOf(res *responses.Response) string {

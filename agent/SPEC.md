@@ -91,7 +91,9 @@ which.
   `Finished`), and `RunAgent` (bidirectional tool-calling loop in which the
   engine asks the caller to run each tool). Always present.
 - **Adds.** Business service `AgentService` with `Complete`,
-  `CompleteStream`, `RunAgent`. Types `ModelSpec`, `Message`, `ModelUsage`,
+  `CompleteStream`, `RunAgent`. Types `ModelSpec`, `Message` (text, and on a
+  user message of Complete / CompleteStream `images`: `Image` data with its
+  media type or an https URL the provider fetches, `ImageDetail`), `ModelUsage`,
   `Status`, `IncompleteReason`, `ResponseFormat`, `ToolSpec`, `Limits`,
   `ToolCall`, `Activity`, `Finished`. No tables, no storage RPCs, no REST,
   MCP or admin preset, no events. The request fields `usage_scope` and
@@ -164,6 +166,8 @@ which.
 | `base/run-spend-every-turn` | A run's usage MUST be the sum of every turn sent to the provider, on success and on every failure path. It MUST be measured only if every sent turn reported usage. A run that sent nothing MUST be measured at zero (in `Finished.usage` and on the error; it writes no usage row). | Consistency & concurrency | `TestRun_UsageIsTheSumOfEveryTurn`, `TestRun_AFailedRunStillCarriesWhatItSpent`, `TestRun_AContextEndedBeforeATurnIsNotAnUnreportedTurn`, `TestRun_AContextEndedBeforeTheFirstTurnIsMeasuredAtZero`, `TestWire_RunSendsToolResultsBackAndBillsEveryTurn`, `TestRunAgent_ARunThatSentNothingWritesNoRow` |
 | `base/run-repetition-guard` | The repetition and runaway guards MUST apply to every turn of a run, with the same reporting as `CompleteStream`. | Consistency & concurrency | `TestRun_TheGuardStopsALoopingAnswer`, `TestRunAgent_TheGuardIsReported` |
 | `base/run-bounded-by-time` | A run MUST have an overall bound on wall time. Today each provider call is bounded, and each tool wait only when `tool_timeout_seconds` is set; the number of turns the caller sets is not. | Failure & configuration | none (gap 3) |
+| `base/images-user-complete-only` | Images MUST be accepted only on a user message of `Complete` / `CompleteStream`; `RunAgent`, an assistant message, more than 50 images per message, an image without data or url, data over 20 MiB or of a media type other than JPEG / PNG / WebP / GIF, and a url that is not https MUST be refused `INVALID_ARGUMENT` before any spend is admitted or a call made. | Security | `TestCheckImages` |
+| `base/images-on-the-wire` | A user message's images MUST reach the provider after its text as `input_image` parts: data as a `data:<media type>;base64,` URL, a url unchanged, the detail as `low` / `high` / `auto`; the plugin MUST NOT fetch a url itself; a message without images MUST keep its plain-text shape. | Consistency & concurrency | `TestWire_ImagesTravelAsInputImageParts`, `TestMessagesFrom_Images` |
 
 **Gaps / suspected defects**
 
