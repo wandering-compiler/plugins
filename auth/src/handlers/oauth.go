@@ -412,17 +412,46 @@ func (h *AuthServiceHandler) oauthRedirectURI(ctx context.Context, provider stri
 	return base + "/auth/oauth/" + provider + "/callback"
 }
 
-// hostFromMeta reads the gateway-forwarded Host header (lowercased into
-// metadata). Empty when absent.
+// hostFromMeta is the host the request arrived on, as the gateway forwards
+// it: x-w17-host first (the gateway's own stamp — the Host header, or
+// X-Forwarded-Host from a trusted proxy; the edge strips a client's copy),
+// else x-forwarded-host (a REST surface that propagates Host forwards it
+// under that name: gRPC owns `host`, the backend's own address, which is why
+// reading `host` never saw the browser's). Only a plain host[:port] is
+// taken; anything else is no host. Empty when absent.
 func hostFromMeta(ctx context.Context) string {
 	md, ok := metadata.FromIncomingContext(ctx)
 	if !ok {
 		return ""
 	}
-	if v := md.Get("host"); len(v) > 0 {
-		return v[0]
+	for _, key := range []string{"x-w17-host", "x-forwarded-host"} {
+		v := md.Get(key)
+		if len(v) == 0 {
+			continue
+		}
+		// X-Forwarded-Host may list every hop: the first is the client's.
+		h := strings.ToLower(strings.TrimSpace(strings.Split(v[0], ",")[0]))
+		if validHost(h) {
+			return h
+		}
 	}
 	return ""
+}
+
+// validHost reports whether h is a host name or address with an optional
+// port, and nothing else a URL could be bent with.
+func validHost(h string) bool {
+	if h == "" || len(h) > 253 {
+		return false
+	}
+	for _, c := range h {
+		switch {
+		case c >= 'a' && c <= 'z', c >= '0' && c <= '9', c == '.', c == '-', c == ':', c == '[', c == ']':
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // exchangeCode POSTs the authorization code to the provider's token
