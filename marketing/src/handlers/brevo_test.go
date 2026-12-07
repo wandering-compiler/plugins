@@ -501,7 +501,7 @@ const (
 
 func tool(t *testing.T, f *fakeBrevo, l *ledger, send, include, exclude string) *brevoTool {
 	t.Helper()
-	sel, err := newSelection(send, include, exclude, map[string]bool{createTask: false, getTask: true})
+	sel, err := newSelection(send, include, exclude, map[string]bool{createTask: false, getTask: true}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -624,14 +624,51 @@ func lens(b [][]brevo.Event) []int {
 
 func TestNewSelection_RefusesWhatTheStreamDoesNotRecord(t *testing.T) {
 	reads := map[string]bool{createTask: false}
-	if _, err := newSelection("mutations", "/e2e.app.tasks.TasksBusiness/CreateTsk", "", reads); err == nil || !strings.Contains(err.Error(), "CreateTsk") {
+	if _, err := newSelection("mutations", "/e2e.app.tasks.TasksBusiness/CreateTsk", "", reads, false); err == nil || !strings.Contains(err.Error(), "CreateTsk") {
 		t.Errorf("a typo in include = %v, want it refused and named", err)
 	}
-	if _, err := newSelection("everything", "", "", reads); err == nil {
+	if _, err := newSelection("everything", "", "", reads, false); err == nil {
 		t.Error("an unknown send mode was accepted")
 	}
-	if s, err := newSelection("", "", "", reads); err != nil || s.mode != "mutations" {
+	if s, err := newSelection("", "", "", reads, false); err != nil || s.mode != "mutations" {
 		t.Errorf("default = %+v, %v", s, err)
+	}
+}
+
+// With `sources` set, the lists may name the inner calls a chain reads,
+// send classifies them by their service, and only the gateway's records
+// move attributes.
+func TestNewSelection_InnerCalls(t *testing.T) {
+	const insert = "/e2e.app.tasks.TasksStorageMutation/InsertTask"
+	const list = "/e2e.app.tasks.TasksStorageQuery/ListTasks"
+	reads := map[string]bool{createTask: false, getTask: true}
+	if _, err := newSelection("mutations", insert, "", reads, false); err == nil {
+		t.Error("an inner method was accepted without sources")
+	}
+	if _, err := newSelection("mutations", "not a method", "", reads, true); err == nil {
+		t.Error("a name that is no method was accepted with sources")
+	}
+	s, err := newSelection("mutations", "", list, reads, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.sends(insert) || s.sends(list) || !s.sends(createTask) || s.sends(getTask) {
+		t.Errorf("mutations: insert %v list %v create %v get %v", s.sends(insert), s.sends(list), s.sends(createTask), s.sends(getTask))
+	}
+	q, _ := newSelection("queries", "", "", reads, true)
+	if q.sends(insert) || !q.sends("/e2e.app.tasks.TasksStorageQuery/GetTask") {
+		t.Error("queries: an inner Query service call is not a read")
+	}
+	recs := []*w17pb.RequestEventMeta{{Method: createTask}, {Method: insert}}
+	if got := s.gatewayRecords(recs); len(got) != 1 || got[0].GetMethod() != createTask {
+		t.Errorf("gatewayRecords %v", got)
+	}
+	plain, _ := newSelection("mutations", "", "", reads, false)
+	if got := plain.gatewayRecords(recs); len(got) != 2 {
+		t.Errorf("without sources every record stays: %v", got)
+	}
+	if (&brevoTool{sources: "rest+storage"}).SystemEventSources() != "rest+storage" {
+		t.Error("SystemEventSources")
 	}
 }
 
