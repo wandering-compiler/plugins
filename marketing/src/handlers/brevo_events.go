@@ -69,7 +69,7 @@ func (t *brevoTool) ConsumeMarketing(ctx context.Context, batch *eventlog.Consum
 	// only moves forward), so a failure here redelivers the batch with no
 	// event sent yet, and an event failure after it redoes them for nothing.
 	if t.attributes {
-		if err := writeActivity(t, ctx, selected); err != nil {
+		if err := writeActivity(t, ctx, t.sel.gatewayRecords(selected)); err != nil {
 			return err
 		}
 	}
