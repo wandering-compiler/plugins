@@ -1,7 +1,7 @@
 name: cluster
 version: 0.2.0
-requires_w17: ">=1.17"
-requires_sdk: v0.1.0-rc.73
+requires_w17: ">=1.22"
+requires_sdk: v0.3.0
 
 # v3 — explicit Go module anchor. Staging text-rewrites every
 # occurrence of this prefix in handlers/ + lib/ source to the
@@ -31,15 +31,16 @@ license: "MIT"
 
 env:
   - name: client_cert_path
-    type: string
+    type: file_path
     description: "PEM client certificate this control plane presents to a relay. The control plane DIALS OUT to relays, so this is its identity — one identity for every relay, held on the machine, never in the database. Required: with no client identity a relay has nothing to authorise and must refuse."
 
   - name: client_key_path
-    type: string
+    type: file_path
     description: "Path to the private key for client_cert_path. NOT marked secret: the path is not the secret, the file is. Putting a filename behind secret.String would protect nothing and cost every reader a Reveal(); protect the file with its permissions and keep the key itself out of the environment entirely."
 
   - name: dial_timeout_seconds
     type: int
+    unit: seconds
     default: 5
     description: "Deadline for opening the management connection to one relay. Short on purpose: an unreachable relay must be skipped quickly enough that scheduling falls through to a healthy one rather than making the caller wait."
 
