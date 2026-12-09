@@ -577,6 +577,10 @@ type authPrincipal struct {
 	usedTokenID string
 	lastUsedAt  *timestamppb.Timestamp
 
+	// steppedUpAt is when the token's session last stepped up (step_up), as
+	// the lookup read it; nil when it never did or the feature is off.
+	steppedUpAt *timestamppb.Timestamp
+
 	// deviceThumbprint / deviceRevokedAt are the device the token is bound
 	// to (empty: bound to none) and when it was revoked (nil: live), read by
 	// the token lookup itself so the binding check costs no round trip.

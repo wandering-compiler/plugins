@@ -74,6 +74,7 @@ func resolvePrincipalSession(ctx context.Context, h *AuthServiceHandler, token s
 		deviceThumbprint: resp.GetDeviceThumbprint(),
 		deviceRevokedAt:  resp.GetDeviceRevokedAt(),
 		mcpOnly:          resp.GetMcpOnly(),
+		steppedUpAt:      resp.GetSteppedUpAt(),
 		user:             resp.GetUser(),
 		legacyToken:      legacyPlaintext(token, resp.GetStoredTokenHash()),
 	}, nil

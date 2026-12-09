@@ -192,6 +192,9 @@ message GetUserByTokenWithPermissionsResp {
   google.protobuf.Timestamp device_revoked_at = 8 [(w17.field) = { type: DATETIME, null: true }];
   // UserToken.mcp_only: accepted without a proof on the MCP surface only.
   bool mcp_only = 9;
+  // UserToken.stepped_up_at: when the session last re-confirmed the person
+  // (step_up); NULL when it never did, and always without the feature.
+  google.protobuf.Timestamp stepped_up_at = 10 [(w17.field) = { type: DATETIME, null: true }];
 
   // The role grants are NOT here: they come from GetUserRoleGrants.
   //
@@ -624,6 +627,9 @@ message GetTokenWithTypeResp {
   string oauth_resource = 13;
   string oauth_org_id = 14 [(w17.field) = { type: UUID, null: true }];
   string oauth_grant_id = 15 [(w17.field) = { type: UUID, null: true }];
+  // UserToken.stepped_up_at: when the session last re-confirmed the person
+  // (step_up); NULL when it never did, and always without the feature.
+  google.protobuf.Timestamp stepped_up_at = 16 [(w17.field) = { type: DATETIME, null: true }];
 }
 
 // GetExpiredTokenWithType — the lookup Authenticate runs only after
@@ -2475,6 +2481,8 @@ service AuthQuery {
           "       COALESCE(d.thumbprint, '') AS device_thumbprint, "
           "       d.revoked_at AS device_revoked_at, "
           "       t.mcp_only AS mcp_only, "
+          "       ?feature(step_up) t.stepped_up_at AS stepped_up_at, "
+          "       ?unless(step_up) NULL AS stepped_up_at, "
           "       ?feature(email_verification) u.email_verified_at AS user.email_verified_at, "
           "       ?feature(email_verification) u.email_proof AS user.email_proof, "
           "       u.device_trust_revoked_at AS user.device_trust_revoked_at, "
@@ -3102,6 +3110,8 @@ service AuthQuery {
           "       ?feature(oauth_server) t.oauth_grant_id AS oauth_grant_id, "
           "       ?unless(oauth_server) NULL AS oauth_grant_id, "
           "       t.mcp_only AS mcp_only, "
+          "       ?feature(step_up) t.stepped_up_at AS stepped_up_at, "
+          "       ?unless(step_up) NULL AS stepped_up_at, "
           "       u.email AS user.email, "
           "       u.email_key AS user.email_key, "
           "       u.password_hash AS user.password_hash, "

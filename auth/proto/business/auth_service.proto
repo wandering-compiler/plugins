@@ -182,6 +182,16 @@ message AuthResp {
   // the role ceiling under an organization's lock — counts the session's
   // roles. Only ResolveUser sets it; Authenticate never does.
   bool                acted_for = 10;
+
+  // stepped_up_at — when the caller's session last re-confirmed the person
+  // (ConfirmPassword, or ConfirmStepUp with step_up_code), in Unix seconds;
+  // 0 when it never did, and for every caller that is not a session (an API,
+  // MCP or machine token has no session to step up). The gateway reads it to
+  // enforce an endpoint's step_up (403 STEP_UP_REQUIRED), including the
+  // defaults on CreateApiToken, IssueBotToken, CliAuthorize and
+  // ApproveOAuthAuthorization. Field-gated `step_up`: without the feature no
+  // session can step up, so the gateway is not told to ask for one.
+  int64               stepped_up_at = 11 [(w17.contrib.plugin_feature_field) = "step_up"];
 }
 
 // SignInReq / SignInResp — canonical email+password sign-in
