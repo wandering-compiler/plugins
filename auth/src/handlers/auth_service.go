@@ -577,6 +577,10 @@ type authPrincipal struct {
 	usedTokenID string
 	lastUsedAt  *timestamppb.Timestamp
 
+	// steppedUpAt is when the token's session last stepped up (step_up), as
+	// the lookup read it; nil when it never did or the feature is off.
+	steppedUpAt *timestamppb.Timestamp
+
 	// deviceThumbprint / deviceRevokedAt are the device the token is bound
 	// to (empty: bound to none) and when it was revoked (nil: live), read by
 	// the token lookup itself so the binding check costs no round trip.
@@ -1370,6 +1374,7 @@ func (h *AuthServiceHandler) principalResp(ctx context.Context, prin *authPrinci
 		Labels:         labels,
 		SessionTokenId: prin.tokenID,
 		DeviceId:       prin.deviceThumbprint,
+		SteppedUpAt:    prin.steppedUpAtUnix(),
 	}
 	for _, enrich := range authRespEnrichers {
 		if err := enrich(ctx, h, prin, resp); err != nil {
@@ -1744,4 +1749,14 @@ func isAPIRealmRow(m proto.Message) bool {
 		return false
 	}
 	return m.ProtoReflect().Get(fd).Enum() == protoreflect.EnumNumber(pb.TokenType_TOKEN_TYPE_API)
+}
+
+// steppedUpAtUnix is AuthResp.stepped_up_at: when a SESSION last stepped up
+// (step_up), in Unix seconds, and 0 for every other caller — an API, MCP or
+// machine token has no session behind it, and must never vouch for a person.
+func (p *authPrincipal) steppedUpAtUnix() int64 {
+	if p.realm != pb.TokenType_TOKEN_TYPE_SESSION || p.tokenID == "" || p.steppedUpAt == nil {
+		return 0
+	}
+	return p.steppedUpAt.GetSeconds()
 }
