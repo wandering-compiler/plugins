@@ -1,7 +1,7 @@
 name: auth
 version: 0.2.4
-requires_w17: ">=1.19"
-requires_sdk: v0.2.2
+requires_w17: ">=1.22"
+requires_sdk: v0.3.0
 
 # v3 — explicit Go module anchor. Staging text-rewrites every
 # occurrence of this prefix in handlers/ + lib/ source to the
@@ -24,7 +24,8 @@ channels:
 # for that activation.
 env:
   - name: password_hash_algo
-    type: string
+    type: enum
+    choices: [argon2id, bcrypt, scrypt, pbkdf2]
     default: argon2id
     description: "Password-hash algorithm used by SignIn / SignUp. One of: argon2id (default, recommended), bcrypt, scrypt, pbkdf2. Algo-specific params follow each algo's library defaults; production deployments that need tuned cost knobs swap in a custom RegisterPlugin or extend this env: surface with per-algo tunables."
   - name: two_factor_totp
@@ -32,19 +33,22 @@ env:
     default: "true"
     description: "Built-in TOTP second factor (two_factor feature). false = the plugin never verifies TOTP; every challenge goes out via MfaChallengeRequested for a hand-written delivery channel (SMS/e-mail). With false and two_factor_policy required, that channel is the ONLY way any account signs in: deploy a subscriber that delivers the code before switching it on (the boot cannot check that one exists)."
   - name: two_factor_policy
-    type: string
+    type: enum
+    choices: [required, enrol, optional, disabled]
     default: required
     description: "Who signs in with a second factor (two_factor feature): required (every account is challenged; an account without a confirmed authenticator gets its code through MfaChallengeRequested, so without a hand-written SMS/e-mail channel it cannot sign in — required suits a project that enrols from the first account), enrol (every account is challenged too, and one without a confirmed authenticator sets it up at sign-in instead of getting a code — the policy of a project with no SMS/e-mail channel; needs the two_factor_enrolment feature and two_factor_totp=true, or the boot refuses it), optional (an account that confirmed an authenticator is challenged, the others sign in with the password — how 2FA is offered on a running product) or disabled (nobody is challenged and EnrollTotp is refused; an authenticator already confirmed stays stored and counts again when the policy changes). two_factor_scope says WHEN a challenged account is asked. The activation's default: with org_two_factor_policy an organization overrides it per kind of membership. Another value refuses the boot."
   - name: delivery_recipient
-    type: string
+    type: age_recipient
     default: ""
     description: "The age public key (age1…) of the service that mails credentials — a reset link's token, a sign-up, step-up or second-factor code, an e-mail verification link. Each event that carries one (PasswordResetRequested, EmailVerificationRequested, SignUpConfirmationRequested, StepUpCodeRequested, MfaChallengeRequested) carries it sealed to this key in its sealed_* field, never in clear, so the event bus, its dead-letter queue and its backups hold ciphertext only; the mailer opens it with its identity (sdk/go/service/secret.OpenSealed, or `age -d`). Make the pair with `age-keygen`. Required, and refused at boot when missing, whenever one of those features is on — except with W17_ENV=dev, where the credential travels in clear as before. A value that is not an age recipient refuses the boot anywhere."
   - name: two_factor_scope
-    type: string
+    type: enum
+    choices: [all_logins, new_devices, off]
     default: all_logins
     description: "When 2FA fires: all_logins (every password sign-in) | new_devices (only an untrusted device) | off (no sign-in is challenged — honoured ONLY with W17_ENV=dev, for a development stack whose scripts sign in with a password; anywhere else the plugin refuses to boot). A device is the key its client signs requests with, and trust belongs to the (account, device) pair: a device becomes trusted by passing the second factor, and a password change or a disable ends the trust of every device of the account. Works in every activation — device identity is base tier."
   - name: mfa_code_ttl_seconds
     type: int
+    unit: seconds
     default: "300"
     description: "Lifetime of an event-flow MfaChallenge code (the SMS/e-mail path). TOTP windows are governed by RFC 6238, not this knob. Also bounds the VerifyMfa window for the TOTP path."
   - name: mfa_max_challenges_per_window
@@ -53,6 +57,7 @@ env:
     description: "How many MFA challenges one user may be ISSUED per mfa_challenge_window_seconds (two_factor feature). The five-attempt lockout is per CHALLENGE, and every sign-in mints a new challenge with a fresh budget, so this is what bounds total guessing by an attacker who already has the password. Issuing a challenge also retires the user's previous pending ones, so at most one code is live at a time. <= 0 falls back to 10."
   - name: mfa_challenge_window_seconds
     type: int
+    unit: seconds
     default: "900"
     description: "The window mfa_max_challenges_per_window counts over (two_factor feature). Default 900 = 15 minutes. <= 0 falls back to 900."
   - name: sign_in_failure_budget
@@ -65,26 +70,33 @@ env:
     description: "How many password attempts one known device (a key that has signed in to the account before) may make per window while the account's sign_in_failure_budget is spent. Bounds guessing with a stolen device key. <= 0 falls back to 10."
   - name: sign_in_failure_window_seconds
     type: int
+    unit: seconds
     default: "900"
     description: "The window sign_in_failure_budget and sign_in_device_failure_budget count over; it starts at the first attempt after the previous one ended. Default 900 = 15 minutes. <= 0 falls back to 900."
   - name: session_token_ttl_seconds
     type: int
+    unit: seconds
     default: "2592000"
     description: "Absolute lifetime (seconds) of a browser session bearer token, stamped into UserToken.expires_at at mint time (SignIn / SignUp / VerifyMfa). Default 2592000 = 30 days. The token-validation queries reject an expired token (expires_at > NOW()), so a leaked session token stops working after the TTL even without an explicit logout (OWASP session-timeout baseline). <= 0 falls back to the 30-day default. API tokens have their own lifetime (api_token_default_ttl_hours)."
   - name: public_session_ttl_seconds
     type: int
+    unit: seconds
     default: "0"
     description: "Absolute lifetime (seconds) of a session signed in with \"this is a public computer\" (public_computer on SignIn, OAuthExchange, SignUp, ConfirmSignUp; VerifyMfa takes it from the challenge). Such a session's device is never made trusted, and the client keeps its token in session storage only. 0 (the default) or <= 0 = 8 hours, silently capped at the session lifetime (session_token_ttl_seconds), so a deployment with sessions shorter than 8 hours boots unchanged. A value > 0 set explicitly must not be longer than session_token_ttl_seconds: a longer one fails the boot."
   - name: api_token_default_ttl_hours
     type: int
+    unit: hours
     default: "2160"
     description: "Lifetime (hours) of an API token — a person's (CreateApiToken) or a machine account's (IssueBotToken) — minted WITHOUT an explicit expires_at. Default 2160 = 90 days. A caller may still choose its own expiry (any time in the future). 0 = never expires, the behaviour before this setting existed; tokens minted earlier keep their NULL expiry. A machine account's bearer token (minted without a key) never takes \"never\": 0 gives it 90 days, and no bearer token lives more than 366 days. Rotation is issue-new-then-revoke-old; the default is what makes forgetting the revoke safe."
   - name: api_token_max_ttl_hours
     type: int
+    min: 0
+    unit: hours
     default: "0"
     description: "The longest lifetime (hours) a person may give an API token (CreateApiToken). 0 (the default) = no cap, the behaviour before this setting existed. With a cap, a requested expiry later than it is refused (TOKEN_EXPIRY_TOO_LATE) and a token minted without one takes api_token_default_ttl_hours, never more than the cap and never \"never\" — so every person's token expires. Machine accounts' tokens (IssueBotToken) are not affected. Negative fails the boot."
   - name: api_token_step_up_seconds
     type: int
+    unit: seconds
     default: "0"
     description: "With step_up staged: CreateApiToken asks for a step-up in the caller's session no older than this many seconds (UserToken.stepped_up_at — ConfirmPassword, or ConfirmStepUp with step_up_code), and refuses without one (API_TOKEN_NEEDS_STEP_UP). A token outlives the session that minted it, so minting one is the moment a stolen session would choose. 0 (the default) = not asked. Without step_up staged, a value > 0 fails the boot."
   - name: step_up_password
@@ -93,14 +105,17 @@ env:
     description: "With step_up_code staged: whether ConfirmPassword still steps a session up. false = only the second factor does (ConfirmStepUp); ConfirmPassword refuses with STEP_UP_PASSWORD_OFF. A deployment that makes the second factor the proof turns the password path off, or a stolen session plus a phished password would still be enough."
   - name: oauth_access_ttl_seconds
     type: int
+    unit: seconds
     default: "3600"
     description: "Lifetime (seconds) of an access token the OAuth authorization server issues an MCP client (oauth_server). Default 3600 = 1 hour; the client refreshes it. <= 0 falls back to 3600."
   - name: oauth_refresh_ttl_days
     type: int
+    unit: days
     default: "30"
     description: "Lifetime (days) of an OAuth refresh token (oauth_server); each refresh issues a new one, so an app used at least this often stays connected until oauth_grant_max_days. <= 0 falls back to 30."
   - name: oauth_grant_max_days
     type: int
+    unit: days
     default: "365"
     description: "How long (days) an approved MCP client stays connected at most (oauth_server); after it the user approves again. <= 0 falls back to 365."
   - name: oauth_dynamic_registration
@@ -108,15 +123,18 @@ env:
     default: "true"
     description: "Serve the OAuth registration endpoint (RFC 7591) for clients without a metadata document (oauth_server). Only public clients register; the gateway caps registrations per address. false = only clients with a Client ID Metadata Document (an https client_id) can connect."
   - name: oauth_redirect_hosts
-    type: string
+    type: host
+    list: true
     default: ""
     description: "The https hosts a client's redirect may be on (oauth_server): a comma- or space-separated list (claude.ai, cursor.com). Empty = any https host. Loopback redirects (a program on the user's computer) are always allowed. An entry that is not a host name fails the boot."
   - name: oauth_resources
-    type: string
+    type: url
+    list: true
     default: ""
     description: "The resources (MCP surface URLs) this server issues tokens for (oauth_server): a comma- or space-separated list of absolute URLs. Empty = any https URL — the consent page shows the user which one. Set it to your MCP surfaces so no client can have a token minted for another server's name. An entry that is not an absolute URL fails the boot."
   - name: oauth_code_redirect
-    type: string
+    type: url
+    schemes: [https]
     default: ""
     description: "The authorization server's code page (oauth_server): the https URL of the page that shows an approved sign-in's code to type into w17ctl, for a w17ctl on another machine than the browser (an ssh session, a remote workspace). The REST gateway serves it at <issuer>/oauth/code, so this is that URL (https://api.example.com/oauth/code). Set, w17ctl may ask for a session with it as its redirect, as it may with a loopback one; the code it shows lasts 5 minutes instead of 1. Empty = sign-in with a code is not offered. Allowed whatever oauth_redirect_hosts lists. A value that is not an https URL (http only on a loopback host) without query or fragment fails the boot."
   - name: w17_audiences
@@ -140,7 +158,7 @@ env:
     default: ""
     description: "LEGACY — only for authenticators enrolled by rc.19 or earlier. TOTP seeds are now a CRYPTED_SECRET column, encrypted with the project's field keyring (W17_FIELD_KEYS — the one key for every encrypted column, `w17ctl secrets field-key`); new deployments leave this empty. An existing deployment keeps its old value until every old seed has moved: each moves into the new column the first time it is used. Will be removed with the old column in a later release."
   - name: oauth_redirect_base
-    type: string
+    type: url
     default: ""
     description: "Public base URL the OAuth callback is reachable at (e.g. https://app.example.com), used to build redirect_uri (oauth feature). Empty = derived from the request host."
   - name: invite_only
@@ -152,27 +170,33 @@ env:
     default: "true"
     description: "Whether a request that names no organization acts in the caller's only one (org_membership). Default TRUE, today's behaviour: on an install where everyone belongs to one organization, every request but the first would otherwise need the W17-Org selector. false = an organization is only ever taken from the request — the selector, the organization in the path, or the host (org_hosts) — and a request naming none acts in no organization, which a scoped read refuses. Through an audience gateway it applies to ORG_SOURCE_DEFAULT (w17/audience.proto); an audience whose org_from omits DEFAULT never infers. Either way, a backoffice method that refuses inside an organization (packages, hosts, sign-up policies, the products' roles and plans) acts realm-wide for a caller who holds it through a realm-wide role, wherever the request acts: an operator may also be a member of one organization."
   - name: email_proof_required
-    type: string
+    type: enum
+    choices: [none, derived, full]
     default: "none"
     description: "How much proof an address needs before AcceptOrgInvite will admit it (org_invite). Three values, ordered weakest to strongest, and they read as a FLOOR on User.email_proof: 'none' asks nothing and is today's behaviour; 'derived' accepts an address a BOUND invitation named (the invitation said this address and the secret link reached whoever registered — no round trip asked of anybody), and also accepts a self-confirmed one; 'full' accepts only an address whose owner proved it by a round trip — the email_verification link, a sign_up_confirmation code, or an OAuth provider asserting email_verified=true (the provider made that round trip; the same assertion OAuth already relies on to link an existing account). ⚠️ Defaults to 'none' on purpose, which is NOT this plugin's usual 'the unsafe state is the one you opt into': every account that exists today is UNPROVEN, so a stricter default would refuse invitations those people were legitimately sent — a default that reads as safe and is really a breaking change is worse than an honest knob, which is the same reasoning the boolean this replaces carried. The floor holds on every way into an organization, not only an invitation: a registration on an organization's host (org_signup) joins under a floor above 'none' only with a proof the registration made itself (a sign_up_confirmation code, an OAuth provider's email_verified) — no invitation derived anything there — and is refused before anything is written otherwise (SIGNUP_EMAIL_PROOF_REQUIRED). With org_email_proof_policy an organization overrides it with a floor of its own. 'derived' is the setting most deployments want once they are past onboarding: it closes the address-guessing hole without asking anyone for a round trip, because an OPEN invitation cannot derive anything (the registrant picks the address) and is therefore refused by it. Replaces `invite_requires_verified_email`, a boolean that could not express 'derived' at all."
   - name: sign_up_allowlist
     type: string
+    list: true
     default: ""
     description: "Who may register at all, for a service that is not open yet: a comma- or space-separated list of addresses (ceo@example.com) and whole domains (@example.com). Empty = no restriction. Checked by SignUp, by ConfirmSignUp (again, on the address being confirmed) and by the OAuth sign-up, before anything is written; an address outside it is refused with the same answer whether or not it has an account or an invitation, so the list cannot be probed. Accounts an administrator creates are not affected. An entry that is neither an address nor @domain fails the boot."
   - name: sign_up_confirmation_ttl_seconds
     type: int
+    unit: seconds
     default: "900"
     description: "How long a sign_up_confirmation code stays valid, in seconds. Default 900 = 15 minutes. <= 0 falls back to 900."
   - name: org_invite_ttl_hours
     type: int
+    unit: hours
     default: "168"
     description: "How long an org invitation stays acceptable, in hours (org_invite). Default 168 = 7 days. Expiry is checked at acceptance AND at sign-up, so a stale invitation stops being a way in without anything having to sweep the table."
   - name: account_setup_ttl_hours
     type: int
+    unit: hours
     default: "72"
     description: "How long the one-time setup link of an account an operator created stays usable, in hours (admin_accounts). Default 72 = 3 days. A lapsed link is replaced from the admin (the Users page's Setup link action)."
   - name: account_setup_url
-    type: string
+    type: url
+    placeholders: [token]
     default: ""
     description: "The page of the project's own frontend that sets up an account an operator created (admin_accounts), with `{token}` where the link's token goes — e.g. https://app.example.com/account-setup?token={token}. The page posts the token and the chosen password to POST /auth/account-setup. Empty: the admin shows the token alone, and the operator hands over whatever link the frontend expects."
   - name: backoffice_invite_hide_account_link
@@ -181,14 +205,17 @@ env:
     description: "With backoffice_invites and invite_accept_from_list: true = InviteToOrgAdmin answers no link (an empty token) for an invitation bound to an existing account (user_id), so the admin's invite action shows none — the person accepts it from their own list (ListMyInvites, AcceptMyOrgInvite). The invitation still has a link, kept only as its hash, which nobody can read. An invitation to an address, and any invitation without invite_accept_from_list, answers its link as before. Default false."
   - name: password_reset_ttl_seconds
     type: int
+    unit: seconds
     default: "3600"
     description: "Lifetime (seconds) of a password-reset token (password_reset feature). Default 3600 = 1 hour. <= 0 falls back to the 1-hour default. The token is single-use and the expiry is enforced atomically at ResetPassword time."
   - name: email_verification_ttl_seconds
     type: int
+    unit: seconds
     default: "86400"
     description: "Lifetime (seconds) of an e-mail verification token (email_verification feature). Default 86400 = 24 hours. <= 0 falls back to the 24-hour default. Single-use; expiry enforced atomically at VerifyEmail time."
   - name: email_aliases
-    type: string
+    type: enum
+    choices: [reject, allow]
     default: reject
     description: "Whether an address's aliases are one mailbox: reject (default) or allow. reject = an account is unique per MAILBOX, not per spelling: the address is lower-cased and, for the providers whose `+` is sub-addressing (gmail.com, googlemail.com, outlook.com, hotmail.com, live.com, msn.com, icloud.com, me.com, mac.com, fastmail.com, fastmail.fm, proton.me, protonmail.com, pm.me), a `+tag` is dropped; for Gmail the dots too, and googlemail.com is gmail.com. That key (User.email_key, unique) is what sign-up, ConfirmSignUp, OAuth account creation and linking, the admin's CreateAccount and UpdateAccount, machine accounts and invitations are matched on, so jane+1@gmail.com cannot register while jane@gmail.com has an account, signs in to it, and an invitation to either admits the other. The address as typed stays the one mail goes to and the one shown. allow = only case and surrounding spaces are ignored, the behaviour before this setting existed: every alias is its own account. Accounts that existed before get their key from a backfill at boot (oldest first); two of them on one mailbox are never merged — the oldest gets the key, the later one keeps signing in with its own exact address, and the collision is reported (both user ids) at every boot until an operator resolves it. Another value refuses the boot."
 

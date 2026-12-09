@@ -1,8 +1,8 @@
 name: marketing
 version: 0.2.0
 # 1.13: request_consumers and subscriptions; 1.17: a sandbox's build:.
-requires_w17: ">=1.17"
-requires_sdk: v0.1.0-rc.73
+requires_w17: ">=1.22"
+requires_sdk: v0.3.0
 
 # Explicit Go module anchor — staging text-rewrites this prefix in
 # src/handlers/ + src/lib/ + plugin.go to the per-activation paths.
@@ -26,7 +26,7 @@ env:
     secret: true
     description: "The token Brevo's marketing webhook is created with, in its X-Brevo-Webhook-Token header (the webhook's `headers`). The webhook (feature brevo_webhook) refuses every call without it, and every call while it is unset. A long random string."
   - name: brevo_base_url
-    type: string
+    type: url
     default: "https://api.brevo.com/v3"
     description: "Root of the Brevo API — a stub's address in a test suite. Never set in production."
   - name: brevo_rps
@@ -38,17 +38,21 @@ env:
     default: "W17_MARKETING_CONSENT"
     description: "The contact attribute the user's marketing consent is written to (true / false; absent when unknown). Brevo's automations filter on it; this plugin sends events whatever it says."
   - name: send
-    type: string
+    type: enum
+    choices: [mutations, queries, all, off]
     default: "mutations"
     description: "Which recorded requests reach Brevo (as events, attributes or both): mutations (default), queries, all, or off. off sends no method by its kind; the methods `include` names are still sent, so empty `include` too to stop sending altogether. A method reads when it is served as GET or belongs to a Query service; everything else is a mutation."
   - name: include
     type: string
+    list: true
     description: "Comma-separated methods sent whatever `send` says (`/<package>.<Service>/<Method>`, as a record names them). A name the stream does not record is refused at boot."
   - name: exclude
     type: string
+    list: true
     description: "Comma-separated methods never sent; wins over send and include. A name the stream does not record is refused at boot."
   - name: sources
     type: string
+    list: true
     description: "Which calls are read, on projects generated with w17 0.3 (system events); older projects read the gateway's marketing calls whatever it says. Empty (default): the gateway's marketing calls, of every surface. Otherwise a comma-separated list of origins (rest, mcp, admin, rpc, cli, storage, business) and chains (origins joined by +, the edge first): `rest,mcp` reads the REST and MCP calls only; `rest+storage` the REST calls and the storage calls a REST call made. A gateway call still needs its surface's or method's marketing purpose; a storage or business call a chain names is read as it is, and only when a signed-in user made the request. Those calls become events (brevo_events), never attributes: the attributes are created at boot from the gateway's methods. With them, include and exclude may name any /<package>.<Service>/<Method>, and send counts a call of a Query service as reading. A list that does not parse stops the bundle at boot."
 
 features:
