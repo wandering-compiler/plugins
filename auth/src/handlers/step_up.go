@@ -37,6 +37,16 @@ var passwordStepUpGates []func(ctx context.Context, h *AuthServiceHandler) error
 
 func init() {
 	apiTokenStepUpChecks = append(apiTokenStepUpChecks, requireRecentStepUp)
+	authRespEnrichers = append(authRespEnrichers, answerSteppedUpAt)
+}
+
+// answerSteppedUpAt reports when the caller's session last stepped up
+// (AuthResp.stepped_up_at, field-gated step_up), so the gateway can enforce an
+// endpoint's step_up. 0 for a session that never did and for every caller
+// that is not a session.
+func answerSteppedUpAt(_ context.Context, _ *AuthServiceHandler, p *authPrincipal, resp *pb.AuthResp) error {
+	resp.SteppedUpAt = p.steppedUpAtUnix()
+	return nil
 }
 
 // requireRecentStepUp is CreateApiToken's ask (api_token_step_up_seconds):
@@ -124,4 +134,14 @@ func (h *AuthServiceHandler) ConfirmPassword(ctx context.Context, req *pb.Confir
 		return nil, err
 	}
 	return &pb.ConfirmPasswordResp{SteppedUpAt: marked.GetSteppedUpAt()}, nil
+}
+
+// steppedUpAtUnix is AuthResp.stepped_up_at: when a SESSION last stepped up
+// (step_up), in Unix seconds, and 0 for every other caller — an API, MCP or
+// machine token has no session behind it, and must never vouch for a person.
+func (p *authPrincipal) steppedUpAtUnix() int64 {
+	if p.realm != pb.TokenType_TOKEN_TYPE_SESSION || p.tokenID == "" || p.steppedUpAt == nil {
+		return 0
+	}
+	return p.steppedUpAt.GetSeconds()
 }
