@@ -25,6 +25,7 @@
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -111,6 +112,9 @@ func run() error {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "mint" {
 		return mint(os.Args[2:], os.Stdout)
+	}
+	if len(os.Args) > 1 && os.Args[1] == "probe" {
+		return probe(context.Background(), os.Args[2:], os.Stdout)
 	}
 	cfg, err := parseConfig(os.Args[1:], os.Stderr)
 	if errors.Is(err, flag.ErrHelp) {
