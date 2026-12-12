@@ -117,3 +117,18 @@ func TestSignupInviteGate_ABoundInvitationForAnotherAddress(t *testing.T) {
 		t.Errorf("a token that matched nothing: %v, want not-invited", err)
 	}
 }
+
+// With oauth_create_accounts=false a provider only signs in to an account
+// that exists: an identity no account holds is refused before anything is
+// written, with its own code, not registered.
+func TestCreateOAuthAccount_LinkOnlyRefusesAnUnknownIdentity(t *testing.T) {
+	h := &AuthServiceHandler{OAuthLinkOnly: true}
+	_, err := h.createOAuthAccount(context.Background(), "google", "sub-1", "new@example.com", true, "", "")
+	if !errors.Is(err, errOAuthNoAccount) {
+		t.Fatalf("err = %v, want errOAuthNoAccount", err)
+	}
+	var refused *authnError
+	if !errors.As(oauthRefusal(err), &refused) || refused.userCode != CodeOAuthNoAccount {
+		t.Fatalf("refusal = %v, want %s", oauthRefusal(err), CodeOAuthNoAccount)
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
 )
@@ -335,6 +336,14 @@ func (h *AuthServiceHandler) UpdateOrgMembershipKind(ctx context.Context, req *p
 	}
 	if err := refuseOtherOrg(ctx, req.GetOrg()); err != nil {
 		return nil, err
+	}
+	// The kind decides what a member may do and which audience admits them,
+	// and the role ceiling does not hold it when nobody holds a role: without
+	// the endpoint ACL any member could change any co-member's kind. Like the
+	// organization's other policy methods, it answers only a call the ACL
+	// gates.
+	if !lockGatesCall(ctx, h.Lock, pb.AuthService_ServiceDesc.ServiceName, "UpdateOrgMembershipKind") {
+		return nil, status.Error(codes.PermissionDenied, "membership_kinds: UpdateOrgMembershipKind needs the endpoint ACL — it is not in the lock")
 	}
 	callerID, err := callerUserID(ctx)
 	if err != nil {
