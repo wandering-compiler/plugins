@@ -41,8 +41,8 @@ const (
 // AddOrgMemberAdmin makes the account a member of the organization the
 // request names by its slug, with the role granted THERE — membership first
 // and org_id on the grant, as accepting an invitation writes them. The whole
-// call runs under that organization's lock, so the ceiling reads the
-// operator's grants as they are when the membership is written.
+// call runs under that organization's lock. Like the backoffice's other
+// writes it is not bound by the operator's role ceiling.
 func (h *AuthServiceHandler) AddOrgMemberAdmin(ctx context.Context, req *pb.AddOrgMemberAdminReq) (*pb.AddOrgMemberAdminResp, error) {
 	if resp, done, err := underOrgLock(ctx, h, h.backofficeMemberLockOrg(ctx, req.GetOrg()), req, h.AddOrgMemberAdmin); done {
 		return resp, err
@@ -67,9 +67,8 @@ func (h *AuthServiceHandler) AddOrgMemberAdmin(ctx context.Context, req *pb.AddO
 	if err != nil {
 		return nil, err
 	}
-	if _, err := h.checkMayGrantRole(ctx, roleID); err != nil {
-		return nil, err
-	}
+	// No role ceiling: the backoffice is not bound by what its operator holds
+	// in the organization (see backofficeCallKey).
 	member, err := h.Query.GetOrgMember(ctx, &pb.GetOrgMemberReq{UserId: userID, OrgId: orgID})
 	if err != nil && status.Code(err) != codes.NotFound {
 		return nil, err

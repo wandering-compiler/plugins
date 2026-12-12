@@ -448,7 +448,7 @@ func (h *AuthServiceHandler) orgProductRoleRefs(ctx context.Context, orgID, call
 		if err := h.checkProductRoleInPlan(ctx, orgID, r.GetProduct(), r.GetRoleKey()); err != nil {
 			return "", err
 		}
-		if caller != "" {
+		if caller != "" && !isBackofficeCall(ctx) {
 			if err := h.checkProductRoleCeiling(ctx, c, caller, orgID, r.GetProduct(), r.GetRoleKey()); err != nil {
 				return "", err
 			}

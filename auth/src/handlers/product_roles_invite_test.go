@@ -193,3 +193,21 @@ func TestSignUpPolicyProductRoles(t *testing.T) {
 		t.Errorf("no live policy: err %v, wrote %v", err, pm.written)
 	}
 }
+
+// The backoffice's invitation is not bound by its operator's product roles:
+// a role above the operator is carried. The catalogue and the plan still
+// bound it.
+func TestInviteProductRoles_BackofficeNotBoundByTheCeiling(t *testing.T) {
+	h, _ := prodHandler(t)
+	ctx := asBackofficeCall(context.Background())
+	check := func(rs ...*pb.ProductRoleRef) error {
+		_, err := inviteProductRoles.check(ctx, h, "bob", "org-a", &pb.InviteToOrgReq{ProductRoles: rs})
+		return err
+	}
+	if err := check(refs("alpha", "viewer")...); err != nil {
+		t.Errorf("a role above the operator, from the backoffice: %v, want it carried", err)
+	}
+	if err := check(refs("beta", "viewer")...); refusalCodeOf(err) != CodeProductRoleNotInPlan {
+		t.Errorf("a product outside the plan, from the backoffice: %v, want %s", err, CodeProductRoleNotInPlan)
+	}
+}

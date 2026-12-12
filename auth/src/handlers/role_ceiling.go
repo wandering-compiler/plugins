@@ -190,6 +190,11 @@ func allHeld(carried []int32, held map[int32]bool) bool {
 // for a grant that is written later (an invitation, an open registration
 // policy) to be held to.
 func (h *AuthServiceHandler) checkMayGrantRole(ctx context.Context, roleID string) (string, error) {
+	if isBackofficeCall(ctx) {
+		// The backoffice stands above the organizations: the endpoint ACL
+		// decides who it is, not what its operator holds where it acts.
+		return h.roleSnapshotNow(ctx, roleID)
+	}
 	grantable, err := h.grantableRoleIDs(ctx)
 	if err != nil {
 		return "", err
@@ -301,4 +306,22 @@ func decodeRoleSnapshot(s string) (roleID string, perms map[int32]bool, ok bool)
 		perms[int32(id)] = true
 	}
 	return roleID, perms, true
+}
+
+// backofficeCallKey marks a call of the backoffice's realm-wide methods
+// (InviteToOrgAdmin, AddOrgMemberAdmin), set by the method itself once its
+// gate passed (the endpoint ACL, held realm-wide). The backoffice stands above
+// the organizations, and its operator is usually no member of the one it acts
+// on, so the role ceiling — what the caller holds where it acts — does not
+// bound it, as it does not bound AssignProductRole. The organization's plan
+// and the catalogue still do.
+type backofficeCallKey struct{}
+
+func asBackofficeCall(ctx context.Context) context.Context {
+	return context.WithValue(ctx, backofficeCallKey{}, true)
+}
+
+func isBackofficeCall(ctx context.Context) bool {
+	v, _ := ctx.Value(backofficeCallKey{}).(bool)
+	return v
 }

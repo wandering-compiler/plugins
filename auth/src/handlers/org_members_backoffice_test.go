@@ -108,9 +108,6 @@ func TestAddOrgMemberAdmin_Refusals(t *testing.T) {
 		{"a member already", ctxWithCaller("ops"), req("u-carol", "member"), true, false, codes.AlreadyExists, CodeAlreadyMember},
 		{"a member since the read", ctxWithCaller("ops"), req("u-alice", "member"), true, true, codes.AlreadyExists, CodeAlreadyMember},
 		{"a role the catalogue does not offer", ctxWithCaller("ops"), req("u-alice", "nope"), true, false, codes.InvalidArgument, CodeUnknownOrgRole},
-		// ctxWithCaller holds permission 5 only; the lock allocates 1, so the
-		// wildcard carries what ops does not hold.
-		{"a role above the operator", ctxWithCaller("ops"), req("u-alice", "owner"), true, false, codes.PermissionDenied, CodeRoleAboveCaller},
 	} {
 		h, m := addMemberHandler(false)
 		m.raced = c.raced
@@ -126,5 +123,15 @@ func TestAddOrgMemberAdmin_Refusals(t *testing.T) {
 	h, m := addMemberHandler(true)
 	if _, err := h.AddOrgMemberAdmin(ctxWithCallerInOrg("ops", "org-1"), req("u-alice", "member")); err != nil || len(m.memberships) != 1 {
 		t.Errorf("realm-wide caller inside an organization: err = %v, memberships %v", err, m.memberships)
+	}
+}
+
+// The backoffice is not bound by its operator's role ceiling: a role above
+// what the operator holds is granted (the endpoint ACL decides who is the
+// backoffice).
+func TestAddOrgMemberAdmin_NotBoundByTheRoleCeiling(t *testing.T) {
+	h, m := addMemberHandler(false)
+	if _, err := h.AddOrgMemberAdmin(ctxWithCaller("ops"), &pb.AddOrgMemberAdminReq{Org: "acme", UserId: "u-alice", Role: "owner"}); err != nil || len(m.memberships) != 1 || len(m.grants) != 1 {
+		t.Fatalf("err = %v, memberships %v, grants %v — want the member added with the role", err, m.memberships, m.grants)
 	}
 }
