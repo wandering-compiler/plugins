@@ -264,3 +264,15 @@ func TestAnswerMembershipKind(t *testing.T) {
 		t.Errorf("kind %q after %d membership reads, want client after 1", got, m.listCalls)
 	}
 }
+
+// Changing a member's kind answers only a call the endpoint ACL gates: without
+// it the role ceiling holds nothing when nobody holds a role, and any member
+// could change any co-member's kind.
+func TestUpdateOrgMembershipKind_NeedsTheEndpointACL(t *testing.T) {
+	h := &AuthServiceHandler{}
+	ctx := context.WithValue(context.Background(), orgLockKey{}, "org-1")
+	_, err := h.UpdateOrgMembershipKind(ctx, &pb.UpdateOrgMembershipKindReq{Id: "m-1", Kind: "staff"})
+	if status.Code(err) != codes.PermissionDenied || !strings.Contains(err.Error(), "needs the endpoint ACL") {
+		t.Fatalf("err = %v, want PermissionDenied naming the ACL", err)
+	}
+}
