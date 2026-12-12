@@ -1,0 +1,3 @@
+### The backoffice is not bound by its operator's role ceiling
+
+`InviteToOrgAdmin`, `RevokeOrgInvites` and `AddOrgMemberAdmin` no longer hold the operator to the role ceiling, which is what the operator holds in the organization the call acts on. The backoffice stands above the organizations, its operator is usually no member of the one it acts on, and the endpoint ACL decides who it is, as it already did for `AssignProductRole`. Before, an operator could grant a product role directly but not put it on an invitation. The organization's plan (`PRODUCT_ROLE_NOT_IN_PLAN`) and the catalogue still bound what the backoffice gives. A member's invitations, revocations and role changes inside an organization keep the ceiling.

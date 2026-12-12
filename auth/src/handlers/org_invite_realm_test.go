@@ -162,11 +162,12 @@ func (m backofficeCeilingMock) ListRoleGrants(context.Context, *pb.ListRoleGrant
 	return &pb.ListRoleGrantsResp{Grants: []*pb.RoleGrant{{RoleId: "role-1"}, {RoleId: "role-owner", AllPermissions: true}}}, nil
 }
 
-// The backoffice's invitations are held to the role ceiling as a member's
-// are: a realm operator who does not hold everything a role carries cannot
-// invite into it, and a withdrawal naming one invitation above them closes
-// none — the whole call is refused before the first close.
-func TestBackofficeInvites_HeldToTheRoleCeiling(t *testing.T) {
+// The backoffice's invitations are not held to the role ceiling, as its
+// direct product-role grant is not: the endpoint ACL decides who is the
+// backoffice, and its operator is usually no member of the organization. A
+// realm operator who does not hold everything a role carries still invites
+// into it, and withdraws an invitation of it.
+func TestBackofficeInvites_NotBoundByTheRoleCeiling(t *testing.T) {
 	h, inner := realmInviteHandler(true)
 	m := backofficeCeilingMock{inner}
 	h.Query, h.Mutation = m, m
@@ -174,15 +175,12 @@ func TestBackofficeInvites_HeldToTheRoleCeiling(t *testing.T) {
 	// the wildcard carries what ops does not hold.
 	ops := ctxWithCaller("ops")
 
-	if _, err := h.InviteToOrgAdmin(ops, &pb.InviteToOrgReq{Org: "acme", Email: "boss@acme.example", Role: "owner"}); refusalCodeOf(err) != CodeRoleAboveCaller || inner.storedOrg != "" {
-		t.Errorf("inviting into the wildcard: err = %v, stored in %q — want %s and nothing written", err, inner.storedOrg, CodeRoleAboveCaller)
-	}
-	if _, err := h.InviteToOrgAdmin(ops, &pb.InviteToOrgReq{Org: "acme", Email: "x@acme.example", Role: "member"}); err != nil || inner.storedOrg != "org-acme" {
-		t.Errorf("a role within the ceiling: err = %v, stored in %q", err, inner.storedOrg)
+	if _, err := h.InviteToOrgAdmin(ops, &pb.InviteToOrgReq{Org: "acme", Email: "boss@acme.example", Role: "owner"}); err != nil || inner.storedOrg != "org-acme" {
+		t.Errorf("inviting into a role above the operator: err = %v, stored in %q — want it stored", err, inner.storedOrg)
 	}
 
 	inner.pending["inv-boss"] = &pb.PendingOrgInviteRef{Id: "inv-boss", OrgId: "org-globex", Role: "owner"}
-	if _, err := h.RevokeOrgInvites(ops, &pb.RevokeOrgInvitesReq{Ids: []string{"inv-a", "inv-boss", "inv-b"}}); refusalCodeOf(err) != CodeInviteAboveCaller || len(inner.closed) != 0 {
-		t.Errorf("a withdrawal naming an invitation above the caller: err = %v, closed %v — want %s and nothing closed", err, inner.closed, CodeInviteAboveCaller)
+	if _, err := h.RevokeOrgInvites(ops, &pb.RevokeOrgInvitesReq{Ids: []string{"inv-a", "inv-boss", "inv-b"}}); err != nil || len(inner.closed) != 3 {
+		t.Errorf("a withdrawal naming an invitation above the operator: err = %v, closed %v — want all three closed", err, inner.closed)
 	}
 }

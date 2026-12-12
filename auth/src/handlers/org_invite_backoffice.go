@@ -48,8 +48,9 @@ func init() {
 // product-role and plan methods are — a method of its own, not a mode of
 // InviteToOrg, because InviteToOrg is every member's and a project's default
 // role commonly grants it to every account: a realm path through it would let
-// anyone invite themselves into any organization. The role ceiling applies
-// against what the caller holds where it acts.
+// anyone invite themselves into any organization. No role ceiling: the
+// endpoint ACL decides who is the backoffice, as for AssignProductRole; the
+// organization's plan and the catalogue still bound what it gives.
 func (h *AuthServiceHandler) InviteToOrgAdmin(ctx context.Context, req *pb.InviteToOrgReq) (*pb.InviteToOrgResp, error) {
 	if resp, done, err := underOrgLock(ctx, h, h.backofficeInviteLockOrg(ctx, req.GetOrg()), req, h.InviteToOrgAdmin); done {
 		return resp, err
@@ -71,7 +72,7 @@ func (h *AuthServiceHandler) InviteToOrgAdmin(ctx context.Context, req *pb.Invit
 			return nil, err
 		}
 	}
-	resp, err := h.inviteInto(ctx, orgID, inviter, req)
+	resp, err := h.inviteInto(asBackofficeCall(ctx), orgID, inviter, req)
 	if err != nil {
 		return nil, err
 	}
@@ -121,9 +122,9 @@ func (h *AuthServiceHandler) inviteAccountAddress(ctx context.Context, req *pb.I
 
 // RevokeOrgInvites is the backoffice withdrawing the invitations it picked
 // from the realm-wide OrgInvites list, in whatever organizations they are —
-// realm-wide and gated by the endpoint ACL, as InviteToOrgAdmin. Every one is held to the role ceiling first, as RevokeOrgInvite
-// holds a member — one above the caller refuses the whole call before any is
-// closed. An id no longer pending (accepted, closed, unknown) is skipped.
+// realm-wide and gated by the endpoint ACL, as InviteToOrgAdmin, and like it
+// not bound by the caller's role ceiling. An id no longer pending (accepted,
+// closed, unknown) is skipped.
 func (h *AuthServiceHandler) RevokeOrgInvites(ctx context.Context, req *pb.RevokeOrgInvitesReq) (*pb.RevokeOrgInvitesResp, error) {
 	callerID, err := callerUserID(ctx)
 	if err != nil {
@@ -140,12 +141,6 @@ func (h *AuthServiceHandler) RevokeOrgInvites(ctx context.Context, req *pb.Revok
 		}
 		if err != nil {
 			return nil, err
-		}
-		if ok, err := h.inviteRoleCeiling(ref.GetOrgId())(ctx, ref.GetRole()); err != nil {
-			return nil, err
-		} else if !ok {
-			return nil, refusal(ctx, codes.PermissionDenied, "revoke org invites: invitation "+id+" offers a role above the caller's",
-				CodeInviteAboveCaller, "ids", MsgInviteAboveCaller, nil)
 		}
 		pending = append(pending, ref)
 	}
