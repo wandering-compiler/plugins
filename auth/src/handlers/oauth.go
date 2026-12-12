@@ -80,6 +80,9 @@ var (
 	// first" — and collapsing them would tell the wrong half of the story
 	// to whichever caller hit the other one.
 	errOAuthLocalUnverified = errors.New("the existing account for this address has not verified it; verify the address before linking an identity provider to it")
+	// The realm creates no account through a provider (oauth_create_accounts
+	// is false): an identity with no account is refused, not registered.
+	errOAuthNoAccount = errors.New("no account holds this identity and oauth_create_accounts is false: the realm creates no account through a provider")
 	// The state CSRF token is HMAC'd with the provider's
 	// client_secret; an empty secret = an empty (public) HMAC key, so an
 	// attacker can forge any state. A confidential server-side client
@@ -721,6 +724,9 @@ func (h *AuthServiceHandler) findOAuthAccount(ctx context.Context, providerID, s
 // this registration. The user, its roles, the verified address, the spent
 // invitation and the identity link commit together.
 func (h *AuthServiceHandler) createOAuthAccount(ctx context.Context, providerID, subject, email string, emailVerified bool, inviteToken, bodyHost string) (string, error) {
+	if h.OAuthLinkOnly {
+		return "", errOAuthNoAccount
+	}
 	email = normalizeEmail(email)
 	// A provider may assert any address, the erased-account domain included.
 	if err := refuseReservedEmail(ctx, email); err != nil {
@@ -974,6 +980,8 @@ func oauthRefusal(cause error) error {
 	switch {
 	case errors.Is(cause, errOAuthLocalUnverified):
 		return &authnError{cause: cause, userCode: CodeOAuthAccountUnverified, userMsg: MsgOAuthAccountUnverified}
+	case errors.Is(cause, errOAuthNoAccount):
+		return &authnError{cause: cause, userCode: CodeOAuthNoAccount, userMsg: MsgOAuthNoAccount}
 	case errors.Is(cause, errOAuthEmailUnverified):
 		return &authnError{cause: cause, userCode: CodeOAuthEmailUnverified, userMsg: MsgOAuthEmailUnverified}
 	case errors.Is(cause, errAuthnUserDisabled):

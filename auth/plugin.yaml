@@ -139,6 +139,10 @@ env:
     type: string
     default: ""
     description: "LEGACY — only for authenticators enrolled by rc.19 or earlier. TOTP seeds are now a CRYPTED_SECRET column, encrypted with the project's field keyring (W17_FIELD_KEYS — the one key for every encrypted column, `w17ctl secrets field-key`); new deployments leave this empty. An existing deployment keeps its old value until every old seed has moved: each moves into the new column the first time it is used. Will be removed with the old column in a later release."
+  - name: oauth_create_accounts
+    type: bool
+    default: "true"
+    description: "Whether a sign-in through an identity provider (oauth) creates an account for an identity no account holds. true (the default) = it does, through the same gates as SignUp (invite_only, the allowlist, org_signup). false = the provider only signs in to and links an account that exists — one seeded or created by an operator — and an unknown identity is refused with OAUTH_NO_ACCOUNT. A staff realm whose accounts are seeded sets false, or anyone with an account at the provider registers. The auth model's registration: federated."
   - name: oauth_redirect_base
     type: string
     default: ""
@@ -1735,6 +1739,7 @@ msgids:
   - "Invite either an email address or an existing account, not both."
   - "Name the kind of membership this applies to."
   - "Name the organization."
+  - "No account exists for this sign-in, and this service does not create accounts through a sign-in provider. Ask an administrator for an account."
   - "No product has this permission."
   - "Only a member of this organization can join one of its teams."
   - "Organizations are on this plan. Move them to another plan first."

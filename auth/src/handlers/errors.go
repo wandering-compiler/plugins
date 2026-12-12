@@ -369,6 +369,12 @@ const (
 	// disabled account stays INVALID_CREDENTIALS.
 	CodeAccountDisabled = "ACCOUNT_DISABLED"
 
+	// CodeOAuthNoAccount: the provider proved the identity, no account holds
+	// it, and the realm creates none through a provider
+	// (oauth_create_accounts=false): accounts are seeded or created by an
+	// operator. Said plainly: the caller proved the identity.
+	CodeOAuthNoAccount = "OAUTH_NO_ACCOUNT"
+
 	// CodeOAuthFailed: every other OAuth refusal — the state, the login code,
 	// the verifier, the provider's answer. The sign-in starts again.
 	CodeOAuthFailed = "OAUTH_FAILED"
@@ -472,6 +478,7 @@ const (
 
 	MsgOAuthAccountUnverified = "An account with this email address exists but has not verified it. Sign in with your password and verify the address first."
 
+	MsgOAuthNoAccount       = "No account exists for this sign-in, and this service does not create accounts through a sign-in provider. Ask an administrator for an account."
 	MsgOAuthEmailUnverified = "An account with this email address exists, and the sign-in provider has not verified the address. Sign in with your password instead."
 
 	MsgAccountDisabled = "This account has been disabled."

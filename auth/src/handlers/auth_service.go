@@ -248,6 +248,11 @@ type AuthServiceHandler struct {
 	// handlers/oauth.go). Public base URL the callback is reachable at;
 	// empty → derived from the request Host.
 	OAuthRedirectBase string // oauth_redirect_base
+	// OAuthLinkOnly (oauth_create_accounts=false): an identity provider only
+	// signs in and links an account that exists; an identity with no account
+	// is refused (OAUTH_NO_ACCOUNT) instead of registered. The zero value is
+	// the default: a provider creates the account.
+	OAuthLinkOnly bool
 
 	// Reset / verification token lifetimes (set from env in RegisterPlugin;
 	// read only by handlers/reset.go / emailverify.go). <= 0 → the file's
