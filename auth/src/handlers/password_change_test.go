@@ -8,6 +8,7 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
@@ -368,6 +369,9 @@ type budgetedPasswordChange struct {
 	*passwordChangeMock
 	attempts int64
 	resets   int
+	// deviceThumbprints / resetThumbprints: the device each per-device
+	// count and each reset was keyed on.
+	deviceThumbprints, resetThumbprints []string
 }
 
 func (*budgetedPasswordChange) keepsSignInBudget() {}
@@ -377,11 +381,13 @@ func (b *budgetedPasswordChange) CountSignInAttempt(context.Context, *pb.CountSi
 	return &pb.CountSignInAttemptResp{Attempts: b.attempts}, nil
 }
 
-func (b *budgetedPasswordChange) CountDeviceSignInAttempt(context.Context, *pb.CountDeviceSignInAttemptReq, ...grpc.CallOption) (*pb.CountDeviceSignInAttemptResp, error) {
+func (b *budgetedPasswordChange) CountDeviceSignInAttempt(_ context.Context, req *pb.CountDeviceSignInAttemptReq, _ ...grpc.CallOption) (*pb.CountDeviceSignInAttemptResp, error) {
+	b.deviceThumbprints = append(b.deviceThumbprints, req.GetThumbprint())
 	return nil, status.Error(codes.NotFound, "no rows")
 }
 
-func (b *budgetedPasswordChange) ResetSignInAttempts(context.Context, *pb.ResetSignInAttemptsReq, ...grpc.CallOption) (*pb.ResetSignInAttemptsResp, error) {
+func (b *budgetedPasswordChange) ResetSignInAttempts(_ context.Context, req *pb.ResetSignInAttemptsReq, _ ...grpc.CallOption) (*pb.ResetSignInAttemptsResp, error) {
+	b.resetThumbprints = append(b.resetThumbprints, req.GetThumbprint())
 	b.resets++
 	b.attempts = 0
 	return &pb.ResetSignInAttemptsResp{}, nil
@@ -418,5 +424,48 @@ func TestChangePassword_TheCurrentPasswordSpendsTheSignInBudget(t *testing.T) {
 	}
 	if b.resets != 1 {
 		t.Errorf("a right password reset the budget %d times, want 1", b.resets)
+	}
+}
+
+// The per-device budget is keyed on the device the request comes from,
+// however the gateway states it: a 0.3 gateway carries a bound request's key
+// once, as the device (x-w17-device, no x-w17-dpop-jkt); an older one, and a
+// mint, as x-w17-dpop-jkt. Either way the count and the reset name that key,
+// never "" — every device sharing one bucket.
+func TestChangePassword_TheDeviceBudgetIsKeyedOnTheRequestsKey(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		kv   []string
+	}{
+		{"device only (0.3 gateway)", []string{deviceKey, "jkt-device"}},
+		{"x-w17-dpop-jkt only", []string{dpopJKTKey, "jkt-device"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, m := newPasswordChangeHandler(t, "correct-horse-battery-staple")
+			b := &budgetedPasswordChange{passwordChangeMock: m}
+			h.Mutation = b
+			h.SignInFailureBudget = 1
+			md, _ := metadata.FromIncomingContext(sessionCallerCtx("u1", "t-session"))
+			md = metadata.Join(md, metadata.Pairs(tc.kv...))
+			in := metadata.NewIncomingContext(context.Background(), md)
+			change := func(current string) error {
+				_, err := h.ChangePassword(in, &pb.ChangePasswordReq{CurrentPassword: current, NewPassword: "a-different-long-password"})
+				return err
+			}
+			// The first guess is within the account's budget; the second is
+			// past it and asks the device's count.
+			_ = change("guess")
+			_ = change("guess")
+			if len(b.deviceThumbprints) != 1 || b.deviceThumbprints[0] != "jkt-device" {
+				t.Fatalf("device counts keyed on %q, want [jkt-device]", b.deviceThumbprints)
+			}
+			b.attempts = 0
+			if err := change("correct-horse-battery-staple"); err != nil {
+				t.Fatalf("the right password within the budget: %v", err)
+			}
+			if len(b.resetThumbprints) != 1 || b.resetThumbprints[0] != "jkt-device" {
+				t.Fatalf("budget reset keyed on %q, want [jkt-device]", b.resetThumbprints)
+			}
+		})
 	}
 }

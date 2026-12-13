@@ -126,7 +126,7 @@ func (h *PaymentServiceHandler) createCustomer(ctx context.Context, userID, emai
 	// The address the row will hold is checked before the provider customer
 	// exists, not by the insert after it.
 	if email != "" && (utf8.RuneCountInString(email) > maxEmail || !typere.ValidEmail(email)) {
-		return nil, grpcerr.ForUser(ctx, codes.InvalidArgument, methodPrefix, "email is not an address the customer can be recorded with", codeEmailInvalid, MsgEmailInvalid)
+		return nil, grpcerr.User(ctx, codes.InvalidArgument, codeEmailInvalid, MsgEmailInvalid, grpcerr.WithDev("email is not an address the customer can be recorded with"))
 	}
 	install := h.installID()
 	providerID, err := h.Backend.EnsureCustomer(ctx, backend.CustomerSpec{
@@ -168,13 +168,13 @@ func (h *PaymentServiceHandler) CreatePayment(ctx context.Context, req *pb.Charg
 	}
 	amount := req.GetAmount()
 	if amount == 0 {
-		return nil, grpcerr.ForUser(ctx, codes.InvalidArgument, methodPrefix, "amount is required", codeAmountRequired, MsgAmountRequired)
+		return nil, grpcerr.User(ctx, codes.InvalidArgument, codeAmountRequired, MsgAmountRequired, grpcerr.WithDev("amount is required"))
 	}
 	// Reject a non-positive amount before the provider call — a
 	// negative amount reaches Stripe as a credit/reversal (customer credited
 	// instead of charged), a zero is a meaningless charge.
 	if !isPositiveAmount(amount) {
-		return nil, grpcerr.ForUser(ctx, codes.InvalidArgument, methodPrefix, "amount must be positive (ten-thousandths of the major unit: 19.99 is 199900)", codeAmountNotPositive, MsgAmountNotPositive)
+		return nil, grpcerr.User(ctx, codes.InvalidArgument, codeAmountNotPositive, MsgAmountNotPositive, grpcerr.WithDev("amount must be positive (ten-thousandths of the major unit: 19.99 is 199900)"))
 	}
 	currency, err := h.chargeCurrency(ctx, req.GetCurrency())
 	if err != nil {
@@ -187,8 +187,9 @@ func (h *PaymentServiceHandler) CreatePayment(ctx context.Context, req *pb.Charg
 	// the intent already existed and a retry under the key replayed it and
 	// failed the same way, for ever.
 	if utf8.RuneCountInString(req.GetDescription()) > maxDescription {
-		return nil, grpcerr.ForUserWith(ctx, codes.InvalidArgument, methodPrefix, fmt.Sprintf("description is longer than %d characters", maxDescription),
-			codeDescriptionTooLong, MsgDescriptionTooLong, map[string]string{"max": strconv.Itoa(maxDescription)})
+		return nil, grpcerr.User(ctx, codes.InvalidArgument, codeDescriptionTooLong, MsgDescriptionTooLong,
+			grpcerr.WithDev(fmt.Sprintf("description is longer than %d characters", maxDescription)),
+			grpcerr.WithParams(map[string]string{"max": strconv.Itoa(maxDescription)}))
 	}
 
 	cust, err := h.resolveCustomer(ctx, req.GetUserId())
@@ -220,7 +221,7 @@ func (h *PaymentServiceHandler) chargeCurrency(ctx context.Context, reqCurrency 
 		return "", invalidArg("currency is required (no default_currency configured)")
 	}
 	if !isCurrencyCode(currency) {
-		return "", grpcerr.ForUser(ctx, codes.InvalidArgument, methodPrefix, "currency must be a 3-letter ISO-4217 code", codeCurrencyInvalid, MsgCurrencyInvalid)
+		return "", grpcerr.User(ctx, codes.InvalidArgument, codeCurrencyInvalid, MsgCurrencyInvalid, grpcerr.WithDev("currency must be a 3-letter ISO-4217 code"))
 	}
 	return currency, nil
 }
@@ -293,7 +294,7 @@ func (h *PaymentServiceHandler) charge(ctx context.Context, cust *pb.Customer, a
 		(p.GetIdempotencyKey() == idemKey || p.GetIdempotencyKey() == reconciledChargeKey(pr.ProviderPaymentID)) {
 		return p, pr.ClientSecret, nil
 	}
-	return nil, "", grpcerr.ForUser(ctx, codes.AlreadyExists, methodPrefix, "idempotency_key already used for a different payment", codeRequestReused, MsgRequestReused)
+	return nil, "", grpcerr.User(ctx, codes.AlreadyExists, codeRequestReused, MsgRequestReused, grpcerr.WithDev("idempotency_key already used for a different payment"))
 }
 
 // recordedCharge answers a retried charge from the local row, before the
@@ -322,7 +323,7 @@ func (h *PaymentServiceHandler) recordedCharge(ctx context.Context, cust *pb.Cus
 		return nil, nil
 	}
 	if p.GetCustomerId() != cust.GetId() || p.GetAmount() != amount || !strings.EqualFold(p.GetCurrency(), currency) {
-		return nil, grpcerr.ForUser(ctx, codes.AlreadyExists, methodPrefix, "idempotency_key already used for a different payment", codeRequestReused, MsgRequestReused)
+		return nil, grpcerr.User(ctx, codes.AlreadyExists, codeRequestReused, MsgRequestReused, grpcerr.WithDev("idempotency_key already used for a different payment"))
 	}
 	switch p.GetStatus() {
 	case pb.Payment_SUCCEEDED, pb.Payment_FAILED, pb.Payment_CANCELED, pb.Payment_REFUNDED, pb.Payment_PROCESSING, pb.Payment_AMOUNT_MISMATCH:

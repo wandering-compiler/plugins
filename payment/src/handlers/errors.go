@@ -141,7 +141,7 @@ func providerFailure(ctx context.Context, cause error) error {
 	if errors.As(cause, &coded) && coded.Code != "" {
 		userCode = strings.ToUpper(coded.Code)
 	}
-	return grpcerr.ForUser(ctx, code, methodPrefix, dev, userCode, msgid)
+	return grpcerr.User(ctx, code, userCode, msgid, grpcerr.WithDev(dev))
 }
 
 // absent reports a single-row read that found nothing. Generated storage

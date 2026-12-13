@@ -422,3 +422,18 @@ func TestReserveTask_AnOldRelayIsNamedBehindALaterRefusal(t *testing.T) {
 		}
 	}
 }
+
+// holderOf: a request carrying an EMPTY envelope is not the project's own
+// call. A generated MCP, rpc or CLI auth path can stamp one when the auth
+// method answers an all-default AuthResp; reading it as "no principal" made
+// every such caller the internal holder, sharing its reservations. Only a
+// request with no envelope at all is the project's own code.
+func TestHolderOf_AnEmptyEnvelopeIsRefused(t *testing.T) {
+	empty := metadata.NewIncomingContext(context.Background(), metadata.Pairs("x-w17-user", ""))
+	if h, err := holderOf(empty); status.Code(err) != codes.Unauthenticated {
+		t.Errorf("holderOf(x-w17-user: \"\") = %q, %v; want Unauthenticated", h, err)
+	}
+	if h, err := holderOf(context.Background()); err != nil || h != internalHolder {
+		t.Errorf("holderOf(no envelope) = %q, %v; want %q", h, err, internalHolder)
+	}
+}

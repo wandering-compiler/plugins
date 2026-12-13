@@ -13,7 +13,8 @@ import (
 )
 
 // sinks are the calls that put a sentence in front of a person, and the
-// argument that sentence is: grpcerr.ForUser / ForUserWith (userMsgid),
+// argument that sentence is: grpcerr.User (msgid), the deprecated
+// grpcerr.ForUser / ForUserWith (userMsgid),
 // grpcerr.OnEmpty (userMsgid), i18n.T (msgid) — and a struct literal's
 // `userMsg:` field, the auth plugin's own channel to the same detail — and
 // any function of the plugin's own package whose parameter is named one of
@@ -25,7 +26,7 @@ import (
 // and plugin.yaml in step; this one keeps every user sentence in the marked
 // set.
 var sinks = map[string]map[string]int{
-	"grpcerr": {"ForUser": 5, "ForUserWith": 5, "OnEmpty": 10},
+	"grpcerr": {"User": 3, "ForUser": 5, "ForUserWith": 5, "OnEmpty": 10},
 	"i18n":    {"T": 1},
 }
 

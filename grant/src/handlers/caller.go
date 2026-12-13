@@ -131,8 +131,8 @@ func (h *GrantServiceHandler) realmOnly(ctx context.Context, method string) (str
 		return "", err
 	}
 	if activeOrg(ctx) != "" && !h.heldRealmWide(ctx, method) {
-		return "", grpcerr.ForUser(ctx, codes.PermissionDenied, "GrantService."+method,
-			"grant: the platform decides this, realm-wide, not from inside an organization", CodeBackofficeOnly, MsgBackofficeOnly)
+		return "", grpcerr.User(ctx, codes.PermissionDenied, CodeBackofficeOnly, MsgBackofficeOnly,
+			grpcerr.WithDev("grant: the platform decides this, realm-wide, not from inside an organization"))
 	}
 	if !lockGatesCall(ctx, h.Lock, pb.GrantService_ServiceDesc.ServiceName, method) {
 		return "", status.Error(codes.PermissionDenied, "grant: the backoffice's methods need the endpoint ACL — "+method+" is not in the lock")

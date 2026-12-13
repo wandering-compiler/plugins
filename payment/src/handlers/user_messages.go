@@ -52,7 +52,3 @@ const (
 	codeUsageLimitReached   = "USAGE_LIMIT_REACHED"
 	codePeriodInvalid       = "PERIOD_INVALID"
 )
-
-// methodPrefix names the service in an operator's copy of a refusal
-// (grpcerr.ForUser prefixes it to the dev text).
-const methodPrefix = "PaymentService"

@@ -35,9 +35,9 @@ import (
 //
 // The envelope follows the request: a project handler that calls
 // PaymentService while serving a signed-in person (in process or over a
-// dialled conn, both relay `x-w17-user`) calls it AS that person. Code that
+// dialled conn, both relay the principal) calls it AS that person. Code that
 // deliberately acts for someone else there (an admin action, an owner paying
-// for a member) removes `x-w17-user` from its incoming metadata first; see
+// for a member) drops the principal first with principal.Without(ctx); see
 // the README's "Who a request acts for".
 
 var errNoCaller = errors.New("payment: request carries no authenticated caller")
@@ -105,7 +105,7 @@ func actingFor(ctx context.Context, requested string) (string, error) {
 		return requested, nil
 	}
 	if requested != "" && requested != caller {
-		return "", grpcerr.ForUser(ctx, codes.PermissionDenied, methodPrefix, "a signed-in caller may act only on their own billing", codeBillingNotYours, MsgBillingNotYours)
+		return "", grpcerr.User(ctx, codes.PermissionDenied, codeBillingNotYours, MsgBillingNotYours, grpcerr.WithDev("a signed-in caller may act only on their own billing"))
 	}
 	return caller, nil
 }

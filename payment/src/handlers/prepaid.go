@@ -173,7 +173,7 @@ func (h *PaymentServiceHandler) applyCredit(ctx context.Context, userID string, 
 			return h.currentBalance(ctx, userID)
 		}
 		if isOverdraw(err) {
-			return nil, grpcerr.ForUser(ctx, codes.FailedPrecondition, methodPrefix, "insufficient credit balance", codeInsufficientCredit, MsgInsufficientCredit)
+			return nil, grpcerr.User(ctx, codes.FailedPrecondition, codeInsufficientCredit, MsgInsufficientCredit, grpcerr.WithDev("insufficient credit balance"))
 		}
 		if constraintCode(err) == codeValueOutOfRange {
 			// balance + delta past the BIGINT column: the database refused
@@ -275,8 +275,9 @@ func (h *PaymentServiceHandler) TopUpCredit(ctx context.Context, req *pb.TopUpCr
 		return nil, err
 	}
 	if h.DefaultCurrency != "" && currency != h.DefaultCurrency {
-		return nil, grpcerr.ForUserWith(ctx, codes.InvalidArgument, methodPrefix, "a credit top-up is charged in the default currency only",
-			codeTopUpCurrency, MsgTopUpCurrency, map[string]string{"currency": strings.ToUpper(h.DefaultCurrency)})
+		return nil, grpcerr.User(ctx, codes.InvalidArgument, codeTopUpCurrency, MsgTopUpCurrency,
+			grpcerr.WithDev("a credit top-up is charged in the default currency only"),
+			grpcerr.WithParams(map[string]string{"currency": strings.ToUpper(h.DefaultCurrency)}))
 	}
 	if err := idempotencyKeyTooLong(req.GetIdempotencyKey()); err != nil {
 		return nil, err

@@ -201,6 +201,8 @@ const msgBare = "Not marked."
 
 func f(ctx context.Context, dynamic string) {
 	_ = grpcerr.ForUser(ctx, codes.NotFound, "M", "dev", "C", MsgOK)
+	_ = grpcerr.User(ctx, codes.NotFound, "C", MsgOK, grpcerr.WithDev("dev"))
+	_ = grpcerr.User(ctx, codes.NotFound, "C", "User literal.", grpcerr.WithDev("dev"))
 	_ = grpcerr.ForUser(ctx, codes.NotFound, "M", "dev", "C", "Literal sentence.")
 	_ = grpcerr.ForUserWith(ctx, codes.NotFound, "M", "dev", "C", msgBare, nil)
 	_ = grpcerr.ForUser(ctx, codes.NotFound, "M", "dev", "C", dynamic)
@@ -223,10 +225,10 @@ type refusal struct{ userMsg string }
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 5 {
-		t.Fatalf("got %d findings, want 5:\n%s", len(got), strings.Join(got, "\n"))
+	if len(got) != 6 {
+		t.Fatalf("got %d findings, want 6:\n%s", len(got), strings.Join(got, "\n"))
 	}
-	for _, want := range []string{`"Literal sentence."`, "msgBare", `"Translated literal."`, `"Field literal."`, `"Helper literal."`} {
+	for _, want := range []string{`"Literal sentence."`, `"User literal."`, "msgBare", `"Translated literal."`, `"Field literal."`, `"Helper literal."`} {
 		if !strings.Contains(strings.Join(got, "\n"), want) {
 			t.Errorf("missing %s in:\n%s", want, strings.Join(got, "\n"))
 		}

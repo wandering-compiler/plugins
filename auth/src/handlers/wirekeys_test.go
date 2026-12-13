@@ -7,6 +7,7 @@ package handlers
 // gateway writes, not an API.
 const (
 	dpopJKTKey            = "x-w17-dpop-jkt"
+	deviceKey             = "x-w17-device"
 	surfaceKey            = "x-w17-surface"
 	surfaceMCP            = "mcp"
 	mcpResourceKey        = "x-w17-mcp-resource"
