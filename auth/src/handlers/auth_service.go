@@ -125,21 +125,6 @@ const defaultSessionTokenTTLSeconds = 30 * 24 * 60 * 60
 // day at a shared computer, after which a forgotten sign-out stops mattering.
 const defaultPublicSessionTTLSeconds = 8 * 60 * 60
 
-// scopeUserIDKey / userMetadataKey are the gRPC metadata keys the
-// gateway threads the authenticated principal under: the
-// AuthResp.scopes["user_id"] entry, and the always-present
-// base64(marshaled AuthResp) envelope.
-//
-// Handler code reads them through principal.UserID / principal.Envelope
-// rather than by hand — these consts exist for the tests, which build
-// the metadata a gateway would stamp. principal owns the wire contract
-// (it is dependency-light public sdk/go, so using it keeps this module
-// free of any srcgo dependency).
-const (
-	scopeUserIDKey  = "x-w17-scope-user_id"
-	userMetadataKey = "x-w17-user"
-)
-
 // Authn-flow gate sentinels — cause values handler passes to
 // Unauthenticated when failure is shape-level (not an
 // underlying error). They never reach the wire; the SDK auditor
@@ -486,12 +471,6 @@ func (e *notAdmittedError) GRPCStatus() *status.Status {
 	return st
 }
 
-// membershipKindsHeader is where an audience gateway names the membership
-// kinds it admits — principal.MembershipKindsKey of the SDK that ships audience
-// surfaces, spelled here so the plugin builds against the SDK it pins. It is
-// gateway-owned (`x-w17-*`): a client's copy never reaches Authenticate.
-const membershipKindsHeader = "x-w17-membership-kinds"
-
 // requestMemoKey carries one Authenticate's memo (requestMemoOf).
 type requestMemoKey struct{}
 
@@ -501,26 +480,12 @@ func requestMemoOf(ctx context.Context) map[string]any {
 	return m
 }
 
-// audienceHeader is where an audience gateway names its audience
-// (principal.AudienceKey of the SDK that ships audience surfaces).
-const audienceHeader = "x-w17-audience"
-
 // authHeadersKey carries the AuthReq headers on the context, for a narrower.
 type authHeadersKey struct{}
 
 // kindsFromHeaders reads the admitted membership kinds off AuthReq headers.
 func kindsFromHeaders(headers map[string]string) []string {
-	raw := headers[membershipKindsHeader]
-	if raw == "" {
-		return nil
-	}
-	var out []string
-	for _, k := range strings.Split(raw, ",") {
-		if k = strings.TrimSpace(k); k != "" {
-			out = append(out, k)
-		}
-	}
-	return out
+	return principal.AuthHeaders(headers).MembershipKinds()
 }
 
 // grantNarrower rewrites the principal's permission set AFTER the scope
@@ -1256,9 +1221,10 @@ func (h *AuthServiceHandler) authenticate(ctx context.Context, req *pb.AuthReq) 
 	// checked after the lookup (checkBotBearer). Only where machine accounts
 	// exist, and never on the admin plane: a credential that works without a
 	// key does not open the admin console.
-	jkt := req.GetHeaders()[dpopJKTKey]
+	ah := principal.AuthHeaders(req.GetHeaders())
+	jkt := ah.ProofThumbprint()
 	proofed := viaDPoP && validThumbprint(jkt)
-	mcpSurface := req.GetHeaders()[surfaceKey] == surfaceMCP
+	mcpSurface := ah.Surface() == principal.SurfaceMCP
 	botBearer := serviceAccountStaged && !viaDPoP && !mcpSurface && !onAdminPlane(ctx) && isBotBearerToken(token)
 	if !proofed && !mcpSurface && !botBearer {
 		return nil, Unauthenticated(deviceProofRequired(ctx, false))
@@ -1299,7 +1265,7 @@ func (h *AuthServiceHandler) authenticate(ctx context.Context, req *pb.AuthReq) 
 			err = botBearerGuard(ctx, h, prin, req.GetHeaders())
 		}
 	default:
-		err = checkMCPToken(prin, req.GetHeaders()[mcpResourceKey])
+		err = checkMCPToken(prin, ah.MCPResource())
 	}
 	if err != nil {
 		return nil, Unauthenticated(err)

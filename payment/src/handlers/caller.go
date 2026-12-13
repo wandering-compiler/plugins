@@ -2,15 +2,14 @@ package handlers
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protowire"
 
 	"github.com/wandering-compiler/sdk/go/core/grpcerr"
+	"github.com/wandering-compiler/sdk/go/lib/principal"
 
 	pb "github.com/wandering-compiler/plugins/payment/gen/pb"
 )
@@ -36,12 +35,10 @@ import (
 //
 // The envelope follows the request: a project handler that calls
 // PaymentService while serving a signed-in person (in process or over a
-// dialled conn, both relay `x-w17-user`) calls it AS that person. Code that
+// dialled conn, both relay the principal) calls it AS that person. Code that
 // deliberately acts for someone else there (an admin action, an owner paying
-// for a member) removes `x-w17-user` from its incoming metadata first; see
+// for a member) drops the principal first with principal.Without(ctx); see
 // the README's "Who a request acts for".
-
-const callerMetadataKey = "x-w17-user"
 
 var errNoCaller = errors.New("payment: request carries no authenticated caller")
 
@@ -50,20 +47,12 @@ var errNoCaller = errors.New("payment: request carries no authenticated caller")
 // readable id is an error, never "no caller": a broken envelope must not
 // turn a person's request into a trusted internal one.
 func callerID(ctx context.Context) (id string, viaGateway bool, err error) {
-	md, ok := metadata.FromIncomingContext(ctx)
-	if !ok {
+	// The gateway stamps exactly one non-empty value. An empty, repeated or
+	// undecodable one is a broken envelope, never "no caller".
+	raw, present, err := principal.EnvelopeBytes(ctx)
+	if !present {
 		return "", false, nil
 	}
-	vals := md.Get(callerMetadataKey)
-	if len(vals) == 0 {
-		return "", false, nil
-	}
-	// The gateway stamps exactly one non-empty value. An empty or repeated
-	// one is a broken envelope, never "no caller".
-	if len(vals) != 1 || vals[0] == "" {
-		return "", true, errNoCaller
-	}
-	raw, err := base64.StdEncoding.DecodeString(vals[0])
 	if err != nil {
 		return "", true, errNoCaller
 	}
@@ -116,7 +105,7 @@ func actingFor(ctx context.Context, requested string) (string, error) {
 		return requested, nil
 	}
 	if requested != "" && requested != caller {
-		return "", grpcerr.ForUser(ctx, codes.PermissionDenied, methodPrefix, "a signed-in caller may act only on their own billing", codeBillingNotYours, MsgBillingNotYours)
+		return "", grpcerr.User(ctx, codes.PermissionDenied, codeBillingNotYours, MsgBillingNotYours, grpcerr.WithDev("a signed-in caller may act only on their own billing"))
 	}
 	return caller, nil
 }

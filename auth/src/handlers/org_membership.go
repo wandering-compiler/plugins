@@ -185,7 +185,7 @@ func (m orgUnnamedMark) reaches(orgID string) bool { return m.anyOrg || m.orgs[o
 // selector, so naming one would be refused there: nothing to tell the caller
 // to do, and nothing is marked.
 func markOrgUnnamed(ctx context.Context, headers map[string]string, admitted []*pb.UserOrg) {
-	if sources := orgFromHeaders(headers); len(sources) > 0 && !slices.Contains(sources, orgFromDefault) {
+	if sources := principal.AuthHeaders(headers).OrgFrom(); len(sources) > 0 && !slices.Contains(sources, orgFromDefault) {
 		return
 	}
 	memo := requestMemoOf(ctx)
@@ -401,15 +401,12 @@ var membershipKindOf = func(*pb.UserOrg) string { return "" }
 // kinds are staged (membership_kinds.go); nil without them.
 var orgScopeByKind func(ctx context.Context, h *AuthServiceHandler, userID string, headers, scopes, labels map[string]string) error
 
-// The keys an audience gateway writes for the organization's sources and the host
-// (principal.OrgFromKey / principal.HostKey and the OrgFrom* values of
-// the SDK that ships org_from), spelled here so the plugin builds against
-// an SDK from before them.
+// The organization sources an audience names (principal.OrgFromHost,
+// principal.OrgFromDefault): values, read through principal.OrgFrom /
+// principal.AuthHeaders.OrgFrom.
 const (
-	orgFromHeader  = "x-w17-org-from"
-	hostHeader     = "x-w17-host"
-	orgFromHost    = "host"
-	orgFromDefault = "default"
+	orgFromHost    = principal.OrgFromHost
+	orgFromDefault = principal.OrgFromDefault
 )
 
 // kindOfJoin stamps a membership's kind on a membership a registration
@@ -455,7 +452,12 @@ type pickOrg struct {
 // as the 403 (or, for a deployment error, the FailedPrecondition) they carry
 // instead of folding them into "You are not signed in." — the credential is
 // fine, and signing in again would change nothing.
-func chooseOrg(ctx context.Context, h *AuthServiceHandler, headers map[string]string, sole func() *pb.UserOrg) (pickOrg, error) {
+//
+// sources and host are the audience's organization sources and the request's
+// host as the gateway wrote them (principal.AuthHeaders on Authenticate,
+// principal.OrgFrom / principal.Host beside a call); headers is where the
+// client's own selector is looked for, nil where there is none.
+func chooseOrg(ctx context.Context, h *AuthServiceHandler, headers map[string]string, sources []string, host string, sole func() *pb.UserOrg) (pickOrg, error) {
 	selector := orgSlugFromHeaders(headers)
 	if selector == "" {
 		selector = orgSlugFromContext(ctx)
@@ -469,7 +471,6 @@ func chooseOrg(ctx context.Context, h *AuthServiceHandler, headers map[string]st
 		}
 		return pickOrg{}, false
 	}
-	sources := orgFromHeaders(headers)
 	if len(sources) == 0 {
 		if selector != "" {
 			return pickOrg{slug: selector}, nil
@@ -485,7 +486,6 @@ func chooseOrg(ctx context.Context, h *AuthServiceHandler, headers map[string]st
 				return pickOrg{}, &notAdmittedError{err: status.Error(codes.FailedPrecondition,
 					"org_membership: the audience takes the organization from the host, and org_hosts is not activated")}
 			}
-			host := headerValue(headers, hostHeader)
 			if host == "" {
 				continue
 			}
@@ -518,36 +518,6 @@ func chooseOrg(ctx context.Context, h *AuthServiceHandler, headers map[string]st
 			CodeOrgSelectorNotAccepted, "", MsgOrgSelectorNotAccepted, nil)}
 	}
 	return pickOrg{}, nil
-}
-
-// orgFromHeaders is the audience's organization sources, in order; nil when its
-// gateway names none.
-func orgFromHeaders(headers map[string]string) []string {
-	v := headerValue(headers, orgFromHeader)
-	if v == "" {
-		return nil
-	}
-	var out []string
-	for _, s := range strings.Split(v, ",") {
-		if s = strings.TrimSpace(s); s != "" {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
-// headerValue reads a gateway-written key out of the AuthReq header map,
-// whatever case a hand-built caller used.
-func headerValue(headers map[string]string, key string) string {
-	if v := headers[key]; v != "" {
-		return v
-	}
-	for k, v := range headers {
-		if strings.EqualFold(k, key) {
-			return v
-		}
-	}
-	return ""
 }
 
 // resolveOrgScope stamps scopes[org_id] for the request's ACTIVE org. The
@@ -601,7 +571,8 @@ func resolveOrgScope(ctx context.Context, h *AuthServiceHandler, userID string, 
 		}
 		return oauthOrgScope(ctx, h, userID, orgID, headers, scopes, labels)
 	}
-	pick, err := chooseOrg(ctx, h, headers, func() *pb.UserOrg { return soleOrg(ctx, h, userID) })
+	ah := principal.AuthHeaders(headers)
+	pick, err := chooseOrg(ctx, h, headers, ah.OrgFrom(), ah.Host(), func() *pb.UserOrg { return soleOrg(ctx, h, userID) })
 	if err != nil {
 		return err
 	}

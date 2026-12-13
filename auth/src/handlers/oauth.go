@@ -21,6 +21,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
+	"github.com/wandering-compiler/sdk/go/lib/principal"
 	distxpb "github.com/wandering-compiler/sdk/go/pb/common/distx"
 	"github.com/wandering-compiler/sdk/go/service/tx/distx"
 )
@@ -423,17 +424,15 @@ func (h *AuthServiceHandler) oauthRedirectURI(ctx context.Context, provider stri
 // reading `host` never saw the browser's). Only a plain host[:port] is
 // taken; anything else is no host. Empty when absent.
 func hostFromMeta(ctx context.Context) string {
-	md, ok := metadata.FromIncomingContext(ctx)
-	if !ok {
-		return ""
+	// The gateway's host first (principal.Host: only a gateway writes it),
+	// then a propagated X-Forwarded-Host.
+	candidates := []string{principal.Host(ctx)}
+	if v := metadata.ValueFromIncomingContext(ctx, "x-forwarded-host"); len(v) > 0 {
+		candidates = append(candidates, v[0])
 	}
-	for _, key := range []string{"x-w17-host", "x-forwarded-host"} {
-		v := md.Get(key)
-		if len(v) == 0 {
-			continue
-		}
+	for _, v := range candidates {
 		// X-Forwarded-Host may list every hop: the first is the client's.
-		h := strings.ToLower(strings.TrimSpace(strings.Split(v[0], ",")[0]))
+		h := strings.ToLower(strings.TrimSpace(strings.Split(v, ",")[0]))
 		if validHost(h) {
 			return h
 		}

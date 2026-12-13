@@ -24,43 +24,28 @@ import (
 // plugin only the RFC 7638 thumbprint of the key that signed it:
 //
 //   - on a MINT request (SignIn, SignUp, ConfirmSignUp, VerifyMfa,
-//     OAuthExchange, CliToken) as the gRPC metadata `x-w17-dpop-jkt`. The
+//     OAuthExchange, CliToken) beside the call (principal.ProofThumbprint). The
 //     handler registers the (user, thumbprint) Device and binds the new token
 //     to it. No thumbprint, no token: the mint is refused with
 //     DEVICE_PROOF_REQUIRED, so nothing here ever issues an unbound token.
-//   - on every authenticated request as the header `x-w17-dpop-jkt` in
-//     AuthReq.headers. Authenticate compares it with the thumbprint the token
+//   - on every authenticated request in AuthReq.headers
+//     (principal.AuthHeaders.ProofThumbprint). Authenticate compares it with the thumbprint the token
 //     is bound to (checkTokenBinding) and answers the binding as
 //     AuthResp.device_id. The MCP surface, whose clients cannot sign yet, is
-//     the one exception: marked `x-w17-surface: mcp` by its gateway, it may
+//     the one exception: marked as the MCP surface by its gateway, it may
 //     present an mcp_only token without a proof (checkMCPToken).
 //
-// Both keys are in the gateway-owned `x-w17-` namespace, which every surface
-// strips from what a client sends, so a client can name a device only by
-// holding its key.
+// Both travel under gateway-owned keys, which every surface strips from what a
+// client sends, so a client can name a device only by holding its key. The key
+// names are the SDK's wire detail; this plugin reads them through
+// lib/principal only.
 
 const (
-	// dpopJKTKey is the possession thumbprint the gateway stamps — metadata
-	// key on a mint request, AuthReq header key on Authenticate (lower-case,
-	// as the gateway folds header names).
-	dpopJKTKey = "x-w17-dpop-jkt"
-
 	// dpopScheme is the Authorization scheme of a bound token (RFC 9449 §7.1).
 	// A bound token presented under any other scheme is refused: the gateway
 	// verifies a proof only for this scheme, so a downgrade to Bearer can
 	// never be mistaken for a proofed request.
 	dpopScheme = "DPoP"
-
-	// surfaceKey / surfaceMCP mark a request the MCP gateway authenticates:
-	// gateway-owned (x-w17-*, stripped from client input), set only by the
-	// MCP surface, whose clients keep the OAuth 2.1 flow without DPoP. With
-	// it, a proofless request may present an mcp_only token.
-	surfaceKey = "x-w17-surface"
-	surfaceMCP = "mcp"
-	// mcpResourceKey is the OAuth resource the MCP surface serves, stamped
-	// by the gateway on a surface that is a protected resource
-	// (principal.MCPResourceKey).
-	mcpResourceKey = "x-w17-mcp-resource"
 
 	// thumbprintLen is the length of an RFC 7638 SHA-256 thumbprint in
 	// base64url without padding (32 bytes → 43 characters).
@@ -103,8 +88,7 @@ func validThumbprint(s string) bool {
 // calls it FIRST — before a password is hashed, an attempt is counted or a
 // single-use code is spent — so a client that cannot sign burns nothing.
 func mintThumbprint(ctx context.Context) (string, error) {
-	md, _ := metadata.FromIncomingContext(ctx)
-	jkt := firstMeta(md, dpopJKTKey)
+	jkt := principal.ProofThumbprint(ctx)
 	if !validThumbprint(jkt) {
 		return "", deviceProofRequired(ctx, true)
 	}
@@ -287,8 +271,7 @@ func requestThumbprint(ctx context.Context) string {
 	if err := principal.Envelope(ctx, &ar); err == nil && ar.GetDeviceId() != "" {
 		return ar.GetDeviceId()
 	}
-	md, _ := metadata.FromIncomingContext(ctx)
-	if jkt := firstMeta(md, dpopJKTKey); validThumbprint(jkt) {
+	if jkt := principal.ProofThumbprint(ctx); validThumbprint(jkt) {
 		return jkt
 	}
 	return ""

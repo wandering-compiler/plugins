@@ -12,6 +12,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
+	"github.com/wandering-compiler/sdk/go/lib/principal"
 )
 
 // This file implements the `membership_kinds` feature: memberships of several
@@ -157,7 +158,8 @@ func resolveOrgScopeByKind(ctx context.Context, h *AuthServiceHandler, userID st
 
 	// The organization the request names — by the audience's organization
 	// sources, or the selector — or the sole admitted one (chooseOrg).
-	pick, err := chooseOrg(ctx, h, headers, func() *pb.UserOrg {
+	ah := principal.AuthHeaders(headers)
+	pick, err := chooseOrg(ctx, h, headers, ah.OrgFrom(), ah.Host(), func() *pb.UserOrg {
 		if len(admitted) == 1 {
 			return admitted[0]
 		}

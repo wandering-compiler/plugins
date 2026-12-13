@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
@@ -369,8 +370,14 @@ func TestProviderFailure_PassesTheReasonCode(t *testing.T) {
 	if got := constraintCode(err); got != "INSUFFICIENT_FUNDS" {
 		t.Errorf("detail code = %q, want INSUFFICIENT_FUNDS", got)
 	}
-	if msg := status.Convert(err).Message(); msg != "PaymentService: the payment was declined" {
+	// The operator's copy names the method the call is serving, read from
+	// ctx (grpcerr.User); a ctx that serves none gets the bare sentence.
+	if msg := status.Convert(err).Message(); msg != "the payment was declined" {
 		t.Errorf("message = %q", msg)
+	}
+	served := grpc.NewContextWithServerTransportStream(context.Background(), methodStream("/w17.contrib.payment.PaymentService/Charge"))
+	if msg := status.Convert(providerFailure(served, fmt.Errorf("charge: %w", cause))).Message(); msg != "PaymentService.Charge: the payment was declined" {
+		t.Errorf("message while serving PaymentService/Charge = %q", msg)
 	}
 	// The person reads the translatable sentence, not the operator's copy.
 	if got := detailMessage(err); got != MsgPaymentDeclined {
@@ -435,3 +442,12 @@ func TestRefusalsForAPerson(t *testing.T) {
 		}
 	}
 }
+
+// methodStream is the server transport stream of a call to one method, for
+// grpc.Method (all a refusal's operator copy reads of it).
+type methodStream string
+
+func (m methodStream) Method() string             { return string(m) }
+func (methodStream) SetHeader(metadata.MD) error  { return nil }
+func (methodStream) SendHeader(metadata.MD) error { return nil }
+func (methodStream) SetTrailer(metadata.MD) error { return nil }
