@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
+	"github.com/wandering-compiler/sdk/go/lib/principal"
 )
 
 // This file implements the `bot_token_guard` feature: a machine account's
@@ -25,16 +26,9 @@ import (
 // A bearer token is the whole credential: whoever holds it acts. For a
 // server's bot, whose address is fixed, an allowlist makes a copied token
 // worthless anywhere else. The address is the one the gateway resolved
-// through its trusted proxies (x-w17-client-addr) — the right-most hop no
+// through its trusted proxies (principal.AuthHeaders.ClientAddr) — the right-most hop no
 // trusted proxy wrote — never the first X-Forwarded-For hop, which the client
 // writes itself. The gateway strips any client-sent x-w17-* header.
-
-// The gateway's request facts in AuthReq.headers (sdk principal.ClientAddrKey,
-// SurfaceKey, MethodKey).
-const (
-	clientAddrKey = "x-w17-client-addr"
-	methodKey     = "x-w17-method"
-)
 
 // maxAllowlistEntries bounds a list that has to fit User.allowed_cidrs.
 const maxAllowlistEntries = 32
@@ -57,7 +51,7 @@ func checkBotAllowlist(_ context.Context, _ *AuthServiceHandler, p *authPrincipa
 	if len(prefixes) == 0 {
 		return nil
 	}
-	addr, err := netip.ParseAddr(headers[clientAddrKey])
+	addr, err := netip.ParseAddr(principal.AuthHeaders(headers).ClientAddr())
 	if err != nil {
 		return errBotAddressRefused
 	}
@@ -168,9 +162,10 @@ func recordBotTokenUse(ctx context.Context, h *AuthServiceHandler, p *authPrinci
 	if p.usedTokenID == "" {
 		return
 	}
-	addr := headers[clientAddrKey]
-	surface := truncate(headers[surfaceKey], 16)
-	method := truncate(strings.ToValidUTF8(headers[methodKey], invalidUTF8), 255)
+	ah := principal.AuthHeaders(headers)
+	addr := ah.ClientAddr()
+	surface := truncate(ah.Surface(), 16)
+	method := truncate(strings.ToValidUTF8(ah.Method(), invalidUTF8), 255)
 	if a, err := netip.ParseAddr(addr); err == nil {
 		addr = a.Unmap().WithZone("").String()
 	} else {

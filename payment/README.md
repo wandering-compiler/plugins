@@ -177,16 +177,17 @@ Every `/billing` endpoint acts on the signed-in caller's own billing:
 - `CreateCustomer`, `CreatePayment`, `Subscribe` and `TopUpCredit` take the caller as the user. An empty `user_id` means the caller, and any other id is refused (`PERMISSION_DENIED`).
 - `GET /payments/{id}`, `/subscriptions/{id}`, `/credit/balance` and `/usage/{meter}/{period}` are served by `PaymentService.GetMy*`. They answer only with the caller's rows; another person's id reads as not found.
 
-The caller comes from the gateway's `x-w17-user` envelope, field 2 (`string user_id = 2`, which w17 requires of every auth method's response). An envelope that is present but empty, repeated or without a readable caller is refused (`UNAUTHENTICATED`). The project's own code calls the same business methods without an envelope and names the user itself. For reads it uses `PaymentQuery`. Don't expose `PaymentQuery`, `PaymentMutation`, `RefundPayment`, `GrantCredit`, `SpendCredit`, `ReportUsage` or `CreatePlan` on a client-facing surface: they trust the caller (`RefundPayment` refunds any payment by id).
+The caller comes from the gateway's principal envelope (`principal.EnvelopeBytes`), field 2 (`string user_id = 2`, which w17 requires of every auth method's response). An envelope that is present but empty, repeated or without a readable caller is refused (`UNAUTHENTICATED`). The project's own code calls the same business methods without an envelope and names the user itself. For reads it uses `PaymentQuery`. Don't expose `PaymentQuery`, `PaymentMutation`, `RefundPayment`, `GrantCredit`, `SpendCredit`, `ReportUsage` or `CreatePlan` on a client-facing surface: they trust the caller (`RefundPayment` refunds any payment by id).
 
-**The envelope follows the request.** A project handler serving a signed-in person that calls `PaymentService` (in process, or over a dialled conn) carries that person's `x-w17-user`, so the call acts for that person: an empty `user_id` means them, and another user's id is `PERMISSION_DENIED`. Jobs, webhooks and event subscribers carry no envelope. Code that deliberately acts for someone else while serving a request (an admin action, an owner paying for a member) authorises that itself and removes the envelope before the call:
+**The envelope follows the request.** A project handler serving a signed-in person that calls `PaymentService` (in process, or over a dialled conn) carries that person's `x-w17-user`, so the call acts for that person: an empty `user_id` means them, and another user's id is `PERMISSION_DENIED`. Jobs, webhooks and event subscribers carry no envelope. Code that deliberately acts for someone else while serving a request (an admin action, an owner paying for a member) authorises that itself and drops the caller's principal before the call:
 
 ```go
-md, _ := metadata.FromIncomingContext(ctx)
-md = md.Copy()
-md.Delete("x-w17-user")
-ctx = metadata.NewIncomingContext(ctx, md)
+ctx = principal.Without(ctx) // sdk/go/lib/principal: the envelope, scopes and labels leave both sides
 ```
+
+(Do not delete the metadata key by hand: the key names are a wire detail of
+the SDK, and a principal already relayed onto the outgoing side would survive
+it.)
 
 ## Money
 

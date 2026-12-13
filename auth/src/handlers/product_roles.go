@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
 	"github.com/wandering-compiler/sdk/go/lib/principal"
@@ -40,15 +39,6 @@ import (
 //
 // A member who leaves an organization loses the product roles held there; a
 // deleted organization's end with it. Nothing is deleted.
-
-// productHeader names the product whose gateway asks (principal.ProductKey;
-// only a gateway writes it). The plugin keeps its own copy, as it does for the
-// other gateway headers, so it builds against SDK releases that predate it.
-const productHeader = "x-w17-product"
-
-// callerDomainKey is the calling domain the identity's private gateway
-// admitted (sdk privatesurface.CallerDomainKey): only that gateway writes it.
-const callerDomainKey = "x-w17-caller-domain"
 
 func init() {
 	configChecks = append(configChecks, parseProductRoleCatalogue)
@@ -134,7 +124,8 @@ var productRoleNarrowers []func(ctx context.Context, h *AuthServiceHandler, prin
 // codes the caller holds, and none of this domain's permission ids.
 func answerProductRoles(ctx context.Context, h *AuthServiceHandler, prin *authPrincipal, resp *pb.AuthResp) error {
 	headers, _ := ctx.Value(authHeadersKey{}).(map[string]string)
-	product := headers[productHeader]
+	// The product whose gateway asks; only a gateway writes it.
+	product := principal.AuthHeaders(headers).Product()
 	if product == "" {
 		return nil
 	}
@@ -142,8 +133,9 @@ func answerProductRoles(ctx context.Context, h *AuthServiceHandler, prin *authPr
 	// for itself: its private gateway admitted the calling domain by its
 	// certificate and says which one it was. Anything else — a product
 	// dialing this domain's tiers, one product asking as another — is refused.
-	md, _ := metadata.FromIncomingContext(ctx)
-	if caller := firstMeta(md, callerDomainKey); caller != product {
+	// The calling domain the identity's private gateway admitted: only that
+	// gateway writes it.
+	if caller := principal.CallerDomain(ctx); caller != product {
 		return status.Errorf(codes.PermissionDenied, "product_roles: %q may ask only through the identity's private surface, as itself (the private gateway admitted %q)", product, caller)
 	}
 	c, err := h.productRoleCatalogue()

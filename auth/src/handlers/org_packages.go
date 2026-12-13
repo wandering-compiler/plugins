@@ -138,7 +138,7 @@ func refuseAudienceOutsidePackages(ctx context.Context, h *AuthServiceHandler, u
 	if err != nil {
 		return err
 	}
-	aud, orgID := headers[audienceHeader], scopes["org_id"]
+	aud, orgID := principal.AuthHeaders(headers).Audience(), scopes["org_id"]
 	if t == nil || !t.gatedAudiences[aud] || orgID == "" {
 		return nil
 	}

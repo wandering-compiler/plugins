@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 
@@ -67,31 +66,13 @@ func requestSignupHost(req proto.Message) string {
 	return ""
 }
 
-// gatewayValue is a gateway-owned key of the incoming metadata. Only a
-// gateway writes `x-w17-*` (the edge strips a client's copy).
-func gatewayValue(md metadata.MD, key string) string {
-	if v := md.Get(key); len(v) > 0 {
-		return strings.TrimSpace(v[0])
-	}
-	return ""
-}
-
-func splitGatewayList(v string) []string {
-	var out []string
-	for _, s := range strings.Split(v, ",") {
-		if s = strings.TrimSpace(s); s != "" {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
 // decideSignUpJoin — see the file comment.
 func decideSignUpJoin(ctx context.Context, h *AuthServiceHandler, bodyHost string) (*orgJoin, error) {
-	md, _ := metadata.FromIncomingContext(ctx)
+	// The audience's organization sources and the request's host: written by
+	// the gateway only (the edge strips a client's copy).
 	host := ""
-	if slices.Contains(splitGatewayList(gatewayValue(md, orgFromHeader)), orgFromHost) {
-		host = gatewayValue(md, hostHeader)
+	if slices.Contains(principal.OrgFrom(ctx), orgFromHost) {
+		host = principal.Host(ctx)
 	}
 	if bodyHost != "" {
 		// Normalised as the gateway reports a host, and refused on the field
@@ -133,7 +114,7 @@ func decideSignUpJoin(ctx context.Context, h *AuthServiceHandler, bodyHost strin
 	if err != nil && status.Code(err) != codes.NotFound {
 		return nil, err
 	}
-	kinds := splitGatewayList(gatewayValue(md, membershipKindsHeader))
+	kinds := principal.MembershipKinds(ctx)
 	var open []*pb.OrgSignUpPolicyRow
 	spoken := false
 	for _, p := range policies.GetPolicies() {

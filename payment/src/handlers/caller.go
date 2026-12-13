@@ -2,15 +2,14 @@ package handlers
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protowire"
 
 	"github.com/wandering-compiler/sdk/go/core/grpcerr"
+	"github.com/wandering-compiler/sdk/go/lib/principal"
 
 	pb "github.com/wandering-compiler/plugins/payment/gen/pb"
 )
@@ -41,8 +40,6 @@ import (
 // for a member) removes `x-w17-user` from its incoming metadata first; see
 // the README's "Who a request acts for".
 
-const callerMetadataKey = "x-w17-user"
-
 var errNoCaller = errors.New("payment: request carries no authenticated caller")
 
 // callerID returns the signed-in caller's id, and whether the request came
@@ -50,20 +47,12 @@ var errNoCaller = errors.New("payment: request carries no authenticated caller")
 // readable id is an error, never "no caller": a broken envelope must not
 // turn a person's request into a trusted internal one.
 func callerID(ctx context.Context) (id string, viaGateway bool, err error) {
-	md, ok := metadata.FromIncomingContext(ctx)
-	if !ok {
+	// The gateway stamps exactly one non-empty value. An empty, repeated or
+	// undecodable one is a broken envelope, never "no caller".
+	raw, present, err := principal.EnvelopeBytes(ctx)
+	if !present {
 		return "", false, nil
 	}
-	vals := md.Get(callerMetadataKey)
-	if len(vals) == 0 {
-		return "", false, nil
-	}
-	// The gateway stamps exactly one non-empty value. An empty or repeated
-	// one is a broken envelope, never "no caller".
-	if len(vals) != 1 || vals[0] == "" {
-		return "", true, errNoCaller
-	}
-	raw, err := base64.StdEncoding.DecodeString(vals[0])
 	if err != nil {
 		return "", true, errNoCaller
 	}
