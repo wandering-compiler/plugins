@@ -403,8 +403,12 @@ func (h *AuthServiceHandler) loadEnabledProvider(ctx context.Context, name strin
 
 // oauthRedirectURI builds the callback URL the IdP returns to. Uses the
 // configured public base when set, else derives scheme+host from the
-// forwarded request metadata (best-effort). Must be identical at authorize
-// + callback time (the IdP matches it).
+// forwarded request metadata (best-effort), then the REST surface's prefix
+// the gateway serves the callback under (x-w17-rest-prefix, e.g. /api/v1),
+// so the URL is the route the gateway actually has. A base that already
+// ends with that prefix (written that way for a gateway that does not send
+// it) does not get it twice. Must be identical at authorize + callback time
+// (the IdP matches it).
 func (h *AuthServiceHandler) oauthRedirectURI(ctx context.Context, provider string) string {
 	base := strings.TrimRight(h.OAuthRedirectBase, "/")
 	if base == "" {
@@ -412,7 +416,50 @@ func (h *AuthServiceHandler) oauthRedirectURI(ctx context.Context, provider stri
 			base = "https://" + host
 		}
 	}
+	if prefix := restPrefixFromMeta(ctx); prefix != "" && !strings.HasSuffix(base, prefix) {
+		base += prefix
+	}
 	return base + "/auth/oauth/" + provider + "/callback"
+}
+
+// restPrefixFromMeta is the URL prefix of the REST surface the request came
+// in on, as a 0.3 gateway stamps it (x-w17-rest-prefix: the edge strips a
+// client's copy). Only a plain path is taken — `/segment[/segment…]` of
+// letters, digits, `-`, `_`, `.`, `~`, no trailing slash; anything else is
+// no prefix. Empty when absent.
+func restPrefixFromMeta(ctx context.Context) string {
+	md, ok := metadata.FromIncomingContext(ctx)
+	if !ok {
+		return ""
+	}
+	v := md.Get("x-w17-rest-prefix")
+	if len(v) == 0 {
+		return ""
+	}
+	p := strings.TrimRight(strings.TrimSpace(v[0]), "/")
+	if !validPathPrefix(p) {
+		return ""
+	}
+	return p
+}
+
+func validPathPrefix(p string) bool {
+	if len(p) < 2 || len(p) > 200 || p[0] != '/' {
+		return false
+	}
+	for _, seg := range strings.Split(p[1:], "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return false
+		}
+		for _, c := range seg {
+			switch {
+			case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '-', c == '_', c == '.', c == '~':
+			default:
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // hostFromMeta is the host the request arrived on, as the gateway forwards
