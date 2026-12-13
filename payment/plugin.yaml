@@ -1,7 +1,7 @@
 name: payment
 version: 0.2.0
-requires_w17: ">=1.11"
-requires_sdk: v0.1.0-rc.73
+requires_w17: ">=1.22"
+requires_sdk: v0.3.0
 
 # Explicit Go module anchor — staging text-rewrites this prefix in
 # src/handlers/ + src/lib/ + plugin.go to the per-activation pb path.
@@ -18,7 +18,8 @@ channels:
 # EnvConfig; the bundle reads <DOMAIN>_<PLUGIN>_<NAME> at boot.
 env:
   - name: payment_provider
-    type: string
+    type: enum
+    choices: [stripe]
     default: stripe
     description: "Backend driver selecting the provider. v1 supports only 'stripe'; any other value fails loud at RegisterPlugin so a misconfigured bundle never boots half-wired."
   - name: provider_api_key
@@ -30,14 +31,15 @@ env:
     secret: true
     description: "Webhook signing secret (Stripe whsec_…) used to verify the Stripe-Signature HMAC on inbound webhooks. secret.String. Required when stripe_webhooks is active."
   - name: provider_api_base
-    type: string
+    type: url
     description: "Root URL of a Stripe-compatible API to call instead of https://api.stripe.com — for a local stack or a test suite run against the stripemock sandbox (http://stripemock:12111). Empty = the real Stripe API. Never set in production."
   - name: default_currency
-    type: string
+    type: currency
     default: usd
     description: "ISO-4217 currency (lowercase) applied to a CreatePayment that omits one."
   - name: previous_install_marks
     type: string
+    list: true
     description: "Comma-separated w17_install marks this installation wrote under earlier webhook signing secrets (16 lowercase hex characters each; read one off any provider object's metadata). The mark derives from the signing secret, so rotating the secret makes every object created before the rotation look foreign; listed here, they stay this installation's for the webhook and ReconcileProvider. Not secret: the mark is a one-way derivation."
 
 features:
