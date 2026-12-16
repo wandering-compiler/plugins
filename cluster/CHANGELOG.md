@@ -1,5 +1,13 @@
 # cluster — changelog
 
+## 0.3.0-rc.1
+
+### golang.org/x/net 0.64.0
+
+The plugin builds with golang.org/x/net 0.64.0 (and the golang.org/x
+modules it needs), which fixes GO-2026-7051: excessive CPU use in IDNA
+processing on an outgoing HTTP request.
+
 ## 0.2.0
 
 ### The release for the w17 0.2 line
