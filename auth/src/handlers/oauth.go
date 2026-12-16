@@ -16,11 +16,11 @@ import (
 	"strings"
 	"time"
 
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta"
 	distxpb "github.com/wandering-compiler/sdk/go/pb/common/distx"
 	"github.com/wandering-compiler/sdk/go/service/tx/distx"
 )
@@ -428,15 +428,11 @@ func (h *AuthServiceHandler) oauthRedirectURI(ctx context.Context, provider stri
 // letters, digits, `-`, `_`, `.`, `~`, no trailing slash; anything else is
 // no prefix. Empty when absent.
 func restPrefixFromMeta(ctx context.Context) string {
-	md, ok := metadata.FromIncomingContext(ctx)
-	if !ok {
+	v := reqmeta.From(ctx).RestPrefix()
+	if v == "" {
 		return ""
 	}
-	v := md.Get("x-w17-rest-prefix")
-	if len(v) == 0 {
-		return ""
-	}
-	p := strings.TrimRight(strings.TrimSpace(v[0]), "/")
+	p := strings.TrimRight(strings.TrimSpace(v), "/")
 	if !validPathPrefix(p) {
 		return ""
 	}
@@ -470,17 +466,13 @@ func validPathPrefix(p string) bool {
 // reading `host` never saw the browser's). Only a plain host[:port] is
 // taken; anything else is no host. Empty when absent.
 func hostFromMeta(ctx context.Context) string {
-	md, ok := metadata.FromIncomingContext(ctx)
-	if !ok {
-		return ""
-	}
-	for _, key := range []string{"x-w17-host", "x-forwarded-host"} {
-		v := md.Get(key)
-		if len(v) == 0 {
+	in := reqmeta.From(ctx)
+	for _, v := range []string{in.Host(), firstOf(in.Header("x-forwarded-host"))} {
+		if v == "" {
 			continue
 		}
 		// X-Forwarded-Host may list every hop: the first is the client's.
-		h := strings.ToLower(strings.TrimSpace(strings.Split(v[0], ",")[0]))
+		h := strings.ToLower(strings.TrimSpace(strings.Split(v, ",")[0]))
 		if validHost(h) {
 			return h
 		}

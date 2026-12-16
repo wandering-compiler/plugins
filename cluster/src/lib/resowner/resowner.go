@@ -21,6 +21,8 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
+
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta"
 )
 
 // Header carries the owner on every control-plane → relay reservation call.
@@ -37,16 +39,23 @@ const BoundHeader = "w17-cluster-reservation-owner-bound"
 // owner already on ctx: the relay reads the first value, so an appended one
 // could lose to whatever was there before.
 func With(ctx context.Context, owner string) context.Context {
-	md, _ := metadata.FromOutgoingContext(ctx)
-	md = md.Copy()
-	md.Set(Header, owner)
-	return metadata.NewOutgoingContext(ctx, md)
+	out, err := reqmeta.WithCustom(ctx, Header, owner)
+	if err != nil {
+		// A declared key refuses only a value with a control byte: the
+		// owner is a hash the control plane formats, never one. Send no
+		// owner rather than a stale one; the relay refuses the call.
+		out, _ = reqmeta.WithCustom(ctx, Header)
+	}
+	return out
 }
+
+// The owner header is the cluster plugin's own custom value, set only by a
+// control plane (trusted tiers): a public edge drops a client's copy.
+func init() { reqmeta.DeclarePluginCustom("cluster", true, Header) }
 
 // From reads the owner a control plane sent; "" when it sent none.
 func From(ctx context.Context) string {
-	md, _ := metadata.FromIncomingContext(ctx)
-	if v := md.Get(Header); len(v) > 0 {
+	if v := reqmeta.From(ctx).Header(Header); len(v) > 0 {
 		return v[0]
 	}
 	return ""

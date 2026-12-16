@@ -21,6 +21,8 @@ import (
 	pb "github.com/wandering-compiler/plugins/cluster/gen/pb"
 	"github.com/wandering-compiler/plugins/cluster/lib/refusal"
 	"github.com/wandering-compiler/plugins/cluster/workerpb"
+
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta"
 )
 
 // worker is what sits at the far end of a tunnel. It speaks two contracts the
@@ -226,10 +228,19 @@ func rig(t *testing.T) (*worker, *grpc.ClientConn, *releases) {
 	return w, cc, rel
 }
 
+// The relay's keys, declared as the relay server declares them (its
+// package is not linked into this test).
+func init() {
+	reqmeta.DeclarePluginCustom("cluster", false, "w17-cluster-ticket", "w17-cluster-engine")
+}
+
 // A unary call made to the relay is answered by the worker, and everything
-// around the message travels too: the caller's metadata reaches the worker
-// unedited, and the worker's headers and trailers reach the caller. A proxy
-// that dropped either would be a second place the worker's contract lives.
+// around the message travels too: the caller's custom values reach the
+// worker unedited, and the worker's headers and trailers reach the caller. A
+// proxy that dropped either would be a second place the worker's contract
+// lives. Deliberate change (TODO #1): what travels is the caller's custom
+// values (reqmeta.RelayCustom) — a binary (-bin) key, a credential or any
+// other key that is no custom value stops at the relay.
 func TestHandler_AUnaryCallRoundTripsWithItsMetadata(t *testing.T) {
 	w, cc, rel := rig(t)
 	ctx := metadata.AppendToOutgoingContext(bounded(t),
@@ -245,11 +256,14 @@ func TestHandler_AUnaryCallRoundTripsWithItsMetadata(t *testing.T) {
 	}
 	md := w.metadata()
 	for k, want := range map[string]string{
-		"w17-cluster-ticket": "t-acme", "x-org": "org-a", "x-blob-bin": string([]byte{0, 1, 2}),
+		"w17-cluster-ticket": "t-acme", "x-org": "org-a",
 	} {
 		if got := md.Get(k); len(got) != 1 || got[0] != want {
 			t.Errorf("the worker saw %s = %q, want %q", k, got, want)
 		}
+	}
+	if got := md.Get("x-blob-bin"); len(got) != 0 {
+		t.Errorf("the worker saw the caller's binary key %q", got)
 	}
 	if got := header.Get("x-worker-header"); len(got) != 1 || got[0] != "from-acme-worker" {
 		t.Errorf("the worker's header reached the caller as %q", got)

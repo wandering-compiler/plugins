@@ -9,10 +9,10 @@ import (
 	"strings"
 
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
 	"github.com/wandering-compiler/sdk/go/lib/principal"
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta"
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
 )
@@ -142,8 +142,7 @@ func answerProductRoles(ctx context.Context, h *AuthServiceHandler, prin *authPr
 	// for itself: its private gateway admitted the calling domain by its
 	// certificate and says which one it was. Anything else — a product
 	// dialing this domain's tiers, one product asking as another — is refused.
-	md, _ := metadata.FromIncomingContext(ctx)
-	if caller := firstMeta(md, callerDomainKey); caller != product {
+	if caller := reqmeta.From(ctx).CallerDomain(); caller != product {
 		return status.Errorf(codes.PermissionDenied, "product_roles: %q may ask only through the identity's private surface, as itself (the private gateway admitted %q)", product, caller)
 	}
 	c, err := h.productRoleCatalogue()

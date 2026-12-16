@@ -34,6 +34,8 @@ import (
 	"time"
 
 	"google.golang.org/grpc/metadata"
+
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta"
 )
 
 // BannedHeader carries the complete ban set on every control-plane → relay
@@ -54,12 +56,19 @@ func WithBans(ctx context.Context, ids []string) context.Context {
 
 // WithBansAt returns ctx carrying the complete ban set and its version.
 func WithBansAt(ctx context.Context, ids []string, version int64) context.Context {
-	ctx = metadata.AppendToOutgoingContext(ctx, BannedHeader, strings.Join(ids, ","))
+	// Worker ids and a version carry no control byte, so neither write is
+	// refused (a declared key's value is bounded by the transport alone).
+	ctx, _ = reqmeta.WithCustom(ctx, BannedHeader, strings.Join(ids, ","))
 	if version != 0 {
-		ctx = metadata.AppendToOutgoingContext(ctx, BannedVersionHeader, strconv.FormatInt(version, 10))
+		ctx, _ = reqmeta.WithCustom(ctx, BannedVersionHeader, strconv.FormatInt(version, 10))
 	}
 	return ctx
 }
+
+// The ban set's request keys are the cluster plugin's own custom values,
+// sent only by a control plane (trusted tiers): a public edge drops a
+// client's copy.
+func init() { reqmeta.DeclarePluginCustom("cluster", true, BannedHeader, BannedVersionHeader) }
 
 // BannedHeldHeader is a relay's answer, on every call that named a ban set
 // version: the version it holds after the call's set (if any) was applied.
@@ -71,7 +80,8 @@ const BannedHeldHeader = "w17-cluster-banned-held"
 // WithBanVersion returns ctx naming the ban set's version WITHOUT the set:
 // for a relay that confirmed holding it (BannedHeldHeader).
 func WithBanVersion(ctx context.Context, version int64) context.Context {
-	return metadata.AppendToOutgoingContext(ctx, BannedVersionHeader, strconv.FormatInt(version, 10))
+	ctx, _ = reqmeta.WithCustom(ctx, BannedVersionHeader, strconv.FormatInt(version, 10))
+	return ctx
 }
 
 // HeldFrom reads a relay's BannedHeldHeader; false when it sent none or an
@@ -91,11 +101,7 @@ func HeldFrom(md metadata.MD) (int64, bool) {
 // BanVersionFrom reads the version sent with the ban set; 0 when absent or
 // malformed.
 func BanVersionFrom(ctx context.Context) int64 {
-	md, ok := metadata.FromIncomingContext(ctx)
-	if !ok {
-		return 0
-	}
-	vals := md.Get(BannedVersionHeader)
+	vals := reqmeta.From(ctx).Header(BannedVersionHeader)
 	if len(vals) == 0 {
 		return 0
 	}
@@ -108,11 +114,7 @@ func BanVersionFrom(ctx context.Context) int64 {
 
 // BansFrom reads the ban set a control plane sent, and whether it sent one.
 func BansFrom(ctx context.Context) ([]string, bool) {
-	md, ok := metadata.FromIncomingContext(ctx)
-	if !ok {
-		return nil, false
-	}
-	vals := md.Get(BannedHeader)
+	vals := reqmeta.From(ctx).Header(BannedHeader)
 	if len(vals) == 0 {
 		return nil, false
 	}
