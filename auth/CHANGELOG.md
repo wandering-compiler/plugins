@@ -1,5 +1,142 @@
 # auth — changelog
 
+## 0.3.0-rc.1
+
+### admin_realm_roles no longer needs admin_accounts
+
+`admin_realm_roles` ("Give role" / "Take role" on the Users page) used to
+require `admin_accounts`, so a project that only wanted to hand out
+realm-wide roles had to enable creating and editing accounts too. It now
+requires `user_admin`, `rbac` and `authenticate_turnkey` and keeps its own
+gate: the endpoint ACL, a signed-in person, realm-wide (refused inside an
+organization when `org_membership` is on), and the operator's role ceiling.
+A project that enables both features sees no change.
+
+### The backoffice is not bound by its operator's role ceiling
+
+`InviteToOrgAdmin`, `RevokeOrgInvites` and `AddOrgMemberAdmin` no longer hold the operator to the role ceiling, which is what the operator holds in the organization the call acts on. The backoffice stands above the organizations, its operator is usually no member of the one it acts on, and the endpoint ACL decides who it is, as it already did for `AssignProductRole`. Before, an operator could grant a product role directly but not put it on an invitation. The organization's plan (`PRODUCT_ROLE_NOT_IN_PLAN`) and the catalogue still bound what the backoffice gives. A member's invitations, revocations and role changes inside an organization keep the ceiling.
+
+### rbac, authenticate_turnkey and sign_in_turnkey can be switched off
+
+A project that switched off one of these default-on features got a bundle
+that did not compile: code every activation stages called storage queries
+and named messages that exist only with the feature (`pb.SignInResp`,
+`GetUserRoleGrants`, `RevokeSessionToken`, `ListUserSignInEvents`). That
+code now lives in files staged with its feature: `SignIn` with
+`sign_in_turnkey`, `Logout` and `ListMySignInEvents` with
+`authenticate_turnkey`, the session's principal resolver with `rbac`. A
+project that keeps them on sees no change. `make check-stage` now refuses a
+storage call from a file that can be staged without the rpc it calls.
+
+### One account per mailbox: aliases of an address are refused (`email_aliases`)
+
+**This changes behaviour for existing projects.** Until now an account was
+unique per address spelling, so one inbox could hold many verified accounts:
+jane@gmail.com, jane+1@gmail.com, j.ane@gmail.com and jane@googlemail.com were
+four. From this release an account is unique per **mailbox** under the new
+setting `email_aliases`, whose default `reject` refuses an alias of an address
+that has an account (`EMAIL_TAKEN`) at sign-up, sign-up confirmation, OAuth
+account creation, the admin's `CreateAccount` and `UpdateAccount`, and machine
+accounts. Set `email_aliases=allow` to keep the old behaviour.
+
+- **What is one mailbox.** The address lower-cased and trimmed; for gmail.com,
+  googlemail.com, outlook.com, hotmail.com, live.com, msn.com, icloud.com,
+  me.com, mac.com, fastmail.com, fastmail.fm, proton.me, protonmail.com and
+  pm.me without its `+tag`; for Gmail also without dots, googlemail.com read as
+  gmail.com. Every other domain keeps its `+` and dots.
+- **Lookups follow the mailbox.** Sign-in, the password reset, OAuth linking,
+  the invite-only sign-up gate, accepting an invitation, the person's list of
+  invitations and the check that an invitee is not already a member match the
+  address or its mailbox, the exact address first: jane+1@gmail.com signs in to
+  jane@gmail.com's account, and an invitation to jane@gmail.com admits
+  jane+work@gmail.com. One pending invitation per organization and mailbox.
+- **The address as typed is kept** (`User.email`): it is the one mail goes to
+  and the one shown. The mailbox is a new nullable unique column,
+  `User.email_key`; invitations get `OrgInvite.email_key` and a second partial
+  unique index on `(org_id, email_key)`. Your next migration adds them.
+- **Existing accounts get their key at boot,** from a background pass the
+  plugin starts (oldest first, in batches, safe on several replicas, retried
+  until it finishes). Two existing accounts on one mailbox are **never
+  merged**: the older one gets the key, the later one keeps none and still
+  signs in with its own exact address, and the pair is reported through the
+  error reporting (Sentry) with both user ids and no address — at every boot,
+  until you change or erase one of the two addresses. Invitations sent before
+  the release match by their address alone until they lapse.
+- **Machine accounts count too.** Bots addressed ops+ci@gmail.com and
+  ops+deploy@gmail.com are one mailbox, so the second `CreateBot` is refused.
+  Existing ones keep working (the collision rule above); give new ones
+  addresses on a domain that is not in the list, or set `email_aliases=allow`.
+- An `email_aliases` value other than `reject` or `allow` refuses the boot.
+
+### invite_only says it needs org_invite
+
+`invite_only` closes registration only when the `org_invite` feature is on. Without it the setting did nothing, and its description did not say so, so a project could read as closed while anyone could sign up. The description now says it plainly. A realm that declares `auth_model { registration: REGISTRATION_INVITE }` is told by codegen when `org_invite` is missing.
+
+### Changing a member's kind needs the endpoint ACL
+
+`UpdateOrgMembershipKind` now answers only a call the endpoint ACL gates, like the organization's other policy methods (email proof, two-factor, hosts, sign-up policies). In a domain without the ACL, a published kind-change route let any member change any co-member's kind: the role ceiling holds nothing when nobody holds a role. A project that changes kinds turns the endpoint ACL on and grants the method to the role that administers the organization.
+
+### The OAuth callback URL is built on the host the browser used
+
+Without `oauth_redirect_base`, the callback URL an identity provider returns
+to was meant to be built on the request's host, but the plugin read a
+metadata key the gateway never sends, so it was always the relative
+`/auth/oauth/<provider>/callback`. A provider that requires an absolute,
+registered redirect URI refused it, and a project on several hosts could not
+have a callback per host. The plugin now reads the host the gateway forwards
+(`x-w17-host`, else `x-forwarded-host`), and takes only a plain
+`host[:port]`. A configured `oauth_redirect_base` still wins.
+
+### The OAuth callback URL carries the REST surface's prefix
+
+On a REST surface with a prefix (`/api/v1`), the callback URL sent to an
+identity provider lacked it: `<base>/auth/oauth/<provider>/callback`, while
+the gateway serves the callback at `<base>/api/v1/auth/oauth/…`. The provider
+returned the browser to a 404 and the sign-in could not finish. A 0.3 gateway
+now tells the plugin its prefix (`x-w17-rest-prefix`) and the callback URL
+carries it, on a configured `oauth_redirect_base` and a derived one alike.
+Register the new URL with your providers. Below 0.3, write the prefix into
+`oauth_redirect_base`; it is not added twice.
+
+The app and the gateway are expected on one origin: the callback returns the
+browser to the site-relative `redirect_after` on its own origin. An app on
+another origin puts the gateway behind its own (a reverse proxy of the API
+prefix).
+
+### A realm can sign in through a provider without registering through it
+
+New setting `oauth_create_accounts` (default `true`, today's behaviour). With `false`, a sign-in through an identity provider only links to and signs in an account that exists, one seeded or created by an operator. An identity no account holds is refused with `OAUTH_NO_ACCOUNT` instead of being registered. A staff or admin realm whose accounts are seeded sets it, so that anyone with an account at the provider cannot register. It is the auth model's `registration: federated`.
+
+### The gateway can ask for a step-up before an endpoint answers
+
+With `step_up` on, `Authenticate` now reports when the caller's session last
+re-confirmed the person (`AuthResp.stepped_up_at`, Unix seconds; 0 when it
+never did and for every caller that is not a session). A gateway generated on
+the 0.3 codegen line reads it: an endpoint that declares `step_up` answers
+only a session that stepped up recently enough, and refuses any other with
+403 `STEP_UP_REQUIRED`. By default it asks a web caller for a step-up within
+5 minutes before `CreateApiToken`, `IssueBotToken`, `CliAuthorize` and
+`ApproveOAuthAuthorization` answer, so a script injected into a page cannot
+turn the page's session into a credential that outlives it. The app asks the
+person for their password or code (`ConfirmPassword`, or `RequestStepUpCode`
+then `ConfirmStepUp`, which also accepts an authenticator app's code) and
+repeats the call.
+
+### step_up requires authenticate_turnkey
+
+`step_up` reports when a session last stepped up in the authentication
+answer (`AuthResp.stepped_up_at`), a type only `authenticate_turnkey`
+builds. A project that enabled `step_up` without it got a bundle that did
+not compile. The manifest now says so, and the feature is refused without
+it. A step-up confirms a signed-in session, so every project that uses it
+already has sign-in.
+
+### golang.org/x/net 0.64.0
+
+The plugin builds with golang.org/x/net 0.64.0 (and the golang.org/x
+modules it needs), which fixes GO-2026-7051: excessive CPU use in IDNA
+processing on an outgoing HTTP request.
+
 ## 0.2.4
 
 ### admin_accounts builds without service_account and backoffice_invites
