@@ -8,6 +8,8 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 )
 
 // RecoverServerOptions are the panic net every gRPC server in the cluster is
@@ -32,10 +34,19 @@ import (
 // there is no principal to read; the relay's peers dial without a retry
 // policy, so there is no replay to mark against; and the relay keeps its own
 // shutdown (drain, then bounded stops) and its own log.
+//
+// The SDK's server-side metadata parse comes right after the recovery
+// (authority.UnaryServerInterceptor, which imports none of that runtime):
+// request metadata is the SDK's typed value in a w17 process, so without it
+// every reader here (the ban set, the ticket, the reservation owner, the
+// proxy's relay of the caller's custom values) reads nothing. Its peers are
+// the ones named above — pinned, enrolled or holding a ticket — and what the
+// proxy passes on of a caller is its custom values alone (reqmeta.
+// RelayCustom), never a system value.
 func RecoverServerOptions() []grpc.ServerOption {
 	return []grpc.ServerOption{
-		grpc.ChainUnaryInterceptor(recoverUnary),
-		grpc.ChainStreamInterceptor(recoverStream),
+		grpc.ChainUnaryInterceptor(recoverUnary, authority.UnaryServerInterceptor),
+		grpc.ChainStreamInterceptor(recoverStream, authority.StreamServerInterceptor),
 	}
 }
 

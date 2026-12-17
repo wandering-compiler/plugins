@@ -41,6 +41,16 @@ type worker struct {
 	cancelled chan struct{}
 }
 
+// wireMDKey carries what the tunnel delivered to the worker, as the wire
+// carried it: recordWire, grpc-go's singular interceptor, runs before the
+// chained ones (the SDK's parse empties the raw side).
+type wireMDKey struct{}
+
+func recordWire(ctx context.Context, req any, _ *grpc.UnaryServerInfo, h grpc.UnaryHandler) (any, error) {
+	md, _ := metadata.FromIncomingContext(ctx)
+	return h(context.WithValue(ctx, wireMDKey{}, md), req)
+}
+
 func newWorker() *worker {
 	return &worker{started: make(chan struct{}, 1), cancelled: make(chan struct{}, 1)}
 }
@@ -54,7 +64,7 @@ func (w *worker) metadata() metadata.MD {
 // ReserveTask echoes the label, records the caller's metadata, and answers
 // with headers and trailers of its own.
 func (w *worker) ReserveTask(ctx context.Context, req *pb.ReserveTaskReq) (*pb.ReservationState, error) {
-	md, _ := metadata.FromIncomingContext(ctx)
+	md, _ := ctx.Value(wireMDKey{}).(metadata.MD)
 	w.mu.Lock()
 	w.seenMD = md.Copy()
 	w.mu.Unlock()
@@ -146,7 +156,7 @@ func tcpPair(t *testing.T) (near, far net.Conn) {
 func reversed(t *testing.T, w *worker, onClose func(), opts ...grpc.DialOption) (*grpc.ClientConn, *grpc.Server) {
 	t.Helper()
 	near, far := tcpPair(t)
-	srv := grpc.NewServer(WorkServerOptions()...)
+	srv := grpc.NewServer(append(WorkServerOptions(), grpc.UnaryInterceptor(recordWire))...)
 	pb.RegisterClusterServiceServer(srv, w)
 	workerpb.RegisterWorkerAttachServer(srv, w)
 	go func() { _ = srv.Serve(NewSingleConnListener(far)) }()
