@@ -41,7 +41,31 @@ linters:
     - gocheckcompilerdirectives # valid //go: directives
     - protogetter  # nil-safe proto .GetX() over direct field access
     - gocritic     # stable diagnostics: appendAssign, sloppyLen, badCond, …
+    - depguard     # imports a plugin must not link (settings.depguard says why)
   settings:
+    depguard:
+      rules:
+        # A plugin's Go is compiled into a consumer's binary, and code
+        # generated for w17 0.3 links no OpenTelemetry. Importing core/observx
+        # (not its obscore half) or service/bizcompanion is not a neutral
+        # choice of name: their package init installs the OpenTelemetry setup
+        # into the whole binary — the otelhttp wrapper on every REST request,
+        # the metric mirror, an in-process span per call — for every surface
+        # the plugin is composed with, and nothing fails. obscore carries every
+        # name observx has (ReportError, ReportEvent, …), with no OTel.
+        otel-free:
+          list-mode: lax
+          deny:
+            - pkg: "github.com/wandering-compiler/sdk/go/core/observx$"
+              desc: "installs OpenTelemetry into the whole binary at init — import github.com/wandering-compiler/sdk/go/core/observx/obscore (same names, no OTel)"
+            - pkg: "github.com/wandering-compiler/sdk/go/service/bizcompanion"
+              desc: "the pre-0.3 companion, which installs OpenTelemetry at init — use service/companion"
+            - pkg: "go.opentelemetry.io/otel"
+              desc: "code generated for w17 0.3 links no OpenTelemetry; report through core/observx/obscore, record through lib/sysevents"
+            - pkg: "go.opentelemetry.io/contrib"
+              desc: "code generated for w17 0.3 links no OpenTelemetry"
+            - pkg: "github.com/prometheus/client_golang"
+              desc: "code generated for w17 0.3 links no Prometheus client; metrics go through lib/metrics"
     gocritic:
       disabled-checks:
         - ifElseChain      # a long if-else is often clearer than a switch — opinionated style

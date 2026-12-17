@@ -11,7 +11,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/wandering-compiler/sdk/go/core/observx"
+	"github.com/wandering-compiler/sdk/go/core/observx/obscore"
 
 	pb "github.com/wandering-compiler/plugins/marketing/gen/pb"
 	"github.com/wandering-compiler/plugins/marketing/lib/brevo"
@@ -466,4 +466,4 @@ func (t *brevoTool) contactCall(ctx context.Context, what, user string, err erro
 
 // reportFault reports a write the plugin dropped: the bundle's error
 // reporter (Sentry and the trace when configured, the log otherwise).
-var reportFault = observx.ReportError
+var reportFault = obscore.ReportError

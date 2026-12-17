@@ -13,7 +13,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
-	"github.com/wandering-compiler/sdk/go/core/observx"
+	"github.com/wandering-compiler/sdk/go/core/observx/obscore"
 )
 
 // email_aliases: whether an address's aliases count as one mailbox.
@@ -151,14 +151,14 @@ var (
 // test can read what is reported.
 var reportEmailKeyCollision = func(ctx context.Context, err error) {
 	slog.WarnContext(ctx, "auth: "+err.Error())
-	observx.ReportError(ctx, err)
+	obscore.ReportError(ctx, err)
 }
 
 // reportEmailKeyBackfillFailure reports a pass that did not finish; it is
 // retried. A var for the tests.
 var reportEmailKeyBackfillFailure = func(ctx context.Context, err error) {
 	slog.ErrorContext(ctx, "auth: email key backfill did not finish; retrying", "err", err)
-	observx.ReportError(ctx, fmt.Errorf("auth: email key backfill: %w", err))
+	obscore.ReportError(ctx, fmt.Errorf("auth: email key backfill: %w", err))
 }
 
 // emailKeyCollisionError is a mailbox two existing accounts share.
