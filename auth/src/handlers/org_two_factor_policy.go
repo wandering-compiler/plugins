@@ -4,10 +4,11 @@ import (
 	"context"
 
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
+
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta"
 )
 
 // This file implements the `org_two_factor_policy` feature: an organization's
@@ -64,13 +65,14 @@ func orgTwoFactorPolicyOf(ctx context.Context, h *AuthServiceHandler, userID str
 // signInOrg is the person's membership in the organization a sign-in arrives
 // for, nil when it arrives for none or for one they do not belong to.
 func signInOrg(ctx context.Context, h *AuthServiceHandler, orgs []*pb.UserOrg) (*pb.UserOrg, error) {
-	md, _ := metadata.FromIncomingContext(ctx)
+	in := reqmeta.From(ctx)
 	headers := map[string]string{}
-	for _, k := range []string{orgFromHeader, hostHeader} {
-		// Gateway-owned keys: only a gateway writes `x-w17-*`.
-		if v := md.Get(k); len(v) > 0 && v[0] != "" {
-			headers[k] = v[0]
-		}
+	// Gateway-owned keys: only a gateway writes them.
+	if v := in.OrgFrom(); v != "" {
+		headers[orgFromHeader] = v
+	}
+	if v := in.Host(); v != "" {
+		headers[hostHeader] = v
 	}
 	pick, err := chooseOrg(ctx, h, headers, func() *pb.UserOrg {
 		if len(orgs) == 1 {

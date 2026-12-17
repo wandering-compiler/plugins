@@ -10,6 +10,9 @@ import (
 	"time"
 
 	"google.golang.org/grpc/metadata"
+
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta"
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 )
 
 // An empty relay admits every worker its CA vouched for: the certificate is
@@ -43,7 +46,7 @@ func TestSetBanned_ReplacesRatherThanMerges(t *testing.T) {
 // lack the header unban the whole fleet.
 func TestBansFrom_EmptyIsAnAnswerAbsentIsNot(t *testing.T) {
 	in := func(md metadata.MD) ([]string, bool) {
-		return BansFrom(metadata.NewIncomingContext(t.Context(), md))
+		return BansFrom(authority.FromWire(t.Context(), md))
 	}
 	if _, ok := in(metadata.MD{}); ok {
 		t.Error("no header read as a ban set")
@@ -59,14 +62,14 @@ func TestBansFrom_EmptyIsAnAnswerAbsentIsNot(t *testing.T) {
 // And what WithBans writes is what BansFrom reads.
 func TestWithBans_RoundTrips(t *testing.T) {
 	out := WithBans(t.Context(), []string{"aa", "bb"})
-	md, _ := metadata.FromOutgoingContext(out)
-	got, ok := BansFrom(metadata.NewIncomingContext(t.Context(), md))
+	md := reqmeta.WireMetadata(out)
+	got, ok := BansFrom(authority.FromWire(t.Context(), md))
 	if !ok || len(got) != 2 {
 		t.Fatalf("round trip = %v, %v", got, ok)
 	}
 	empty := WithBans(t.Context(), nil)
-	md, _ = metadata.FromOutgoingContext(empty)
-	if got, ok := BansFrom(metadata.NewIncomingContext(t.Context(), md)); !ok || len(got) != 0 {
+	md = reqmeta.WireMetadata(empty)
+	if got, ok := BansFrom(authority.FromWire(t.Context(), md)); !ok || len(got) != 0 {
 		t.Errorf("an empty ban set did not travel as one: %v, %v", got, ok)
 	}
 }

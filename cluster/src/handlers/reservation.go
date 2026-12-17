@@ -236,8 +236,9 @@ func holderOf(ctx context.Context) (string, error) {
 		}
 		return userHolder + who.GetUserId(), nil
 	}
-	md, _ := metadata.FromIncomingContext(ctx)
-	if v := md.Get(envelopeKey); len(v) == 0 || v[0] == "" {
+	// No envelope at all is an internal caller; one that is present but
+	// unreadable (several values, an empty one, not base64) never is.
+	if _, present, _ := principal.EnvelopeBytes(ctx); !present {
 		return internalHolder, nil
 	}
 	return "", status.Error(codes.Unauthenticated,
