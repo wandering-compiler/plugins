@@ -32,7 +32,6 @@ const (
 )
 
 // relayNotFound refuses an action on a relay the registry no longer holds.
-func relayNotFound(ctx context.Context, method, id string) error {
-	return grpcerr.ForUser(ctx, codes.NotFound, method,
-		fmt.Sprintf("cluster: no relay %q is registered", id), CodeRelayNotFound, MsgRelayNotFound)
+func relayNotFound(ctx context.Context, id string) error {
+	return grpcerr.User(ctx, codes.NotFound, CodeRelayNotFound, MsgRelayNotFound, grpcerr.WithDev(fmt.Sprintf("cluster: no relay %q is registered", id)))
 }

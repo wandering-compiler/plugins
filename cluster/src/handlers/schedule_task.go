@@ -343,7 +343,7 @@ func (h *ClusterServiceHandler) DrainRelay(ctx context.Context, req *pb.DrainRel
 	for _, id := range req.GetIds() {
 		r, err := h.Relays.Get(ctx, id)
 		if errors.Is(err, ErrRelayNotFound) {
-			return nil, relayNotFound(ctx, "ClusterService.DrainRelay", id)
+			return nil, relayNotFound(ctx, id)
 		}
 		if err != nil {
 			return nil, grpcerr.ReplaySafe(status.Errorf(codes.Unavailable, "cluster: cannot read the relay registry: %v", err))

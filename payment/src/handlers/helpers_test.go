@@ -370,7 +370,7 @@ func TestProviderFailure_PassesTheReasonCode(t *testing.T) {
 	if got := constraintCode(err); got != "INSUFFICIENT_FUNDS" {
 		t.Errorf("detail code = %q, want INSUFFICIENT_FUNDS", got)
 	}
-	if msg := status.Convert(err).Message(); msg != "PaymentService: the payment was declined" {
+	if msg := status.Convert(err).Message(); msg != "the payment was declined" {
 		t.Errorf("message = %q", msg)
 	}
 	// The person reads the translatable sentence, not the operator's copy.

@@ -204,10 +204,6 @@ func (h *ClusterServiceHandler) resolveHandle(ctx context.Context, handle, holde
 	return relay, local, false, nil
 }
 
-// envelopeKey is the metadata key the gateway threads the verified principal
-// under (principal's own constant is unexported).
-const envelopeKey = "x-w17-user"
-
 // Holders: a signed-in caller is userHolder plus its user id, a call with no
 // principal is internalHolder. The prefix keeps the two kinds apart: no user
 // id makes a signed-in caller the internal one, or the reverse.

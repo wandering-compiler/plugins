@@ -107,7 +107,7 @@ func actingFor(ctx context.Context, requested string) (string, error) {
 		return requested, nil
 	}
 	if requested != "" && requested != caller {
-		return "", grpcerr.ForUser(ctx, codes.PermissionDenied, methodPrefix, "a signed-in caller may act only on their own billing", codeBillingNotYours, MsgBillingNotYours)
+		return "", grpcerr.User(ctx, codes.PermissionDenied, codeBillingNotYours, MsgBillingNotYours, grpcerr.WithDev("a signed-in caller may act only on their own billing"))
 	}
 	return caller, nil
 }
