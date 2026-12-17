@@ -15,6 +15,8 @@ import (
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
 	"github.com/wandering-compiler/plugins/auth/lib/passwordhash"
+
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 )
 
 // service_account.go's init() installs the real signInBotGate, so with this
@@ -373,7 +375,7 @@ func TestCreateBot_RefusesWithNoActiveOrg(t *testing.T) {
 // ctxWithCallerInOrg is ctxWithCaller plus an ACTIVE organization — the scope the
 // gateway stamps once the caller has selected one.
 func ctxWithCallerInOrg(uid, orgID string) context.Context {
-	return withHeldPermissions(metadata.NewIncomingContext(context.Background(),
+	return withHeldPermissions(authority.FromWire(context.Background(),
 		metadata.Pairs(scopeUserIDKey, uid, "x-w17-scope-org_id", orgID)), uid)
 }
 
@@ -737,7 +739,7 @@ var errTestGrantFailed = errors.New("test: the role grant failed")
 func TestCreateBot_TheCreationNamesTheOperatorAndTheirDevice(t *testing.T) {
 	m := &botAdminMock{apiRoles: []*pb.ApiRealmRole{{Id: "role-api"}}}
 	h := &AuthServiceHandler{Query: m, Mutation: m}
-	ctx := withHeldPermissions(metadata.NewIncomingContext(context.Background(), metadata.Pairs(
+	ctx := withHeldPermissions(authority.FromWire(context.Background(), metadata.Pairs(
 		scopeUserIDKey, "admin-1", "x-w17-scope-org_id", "org-1", dpopJKTKey, testJKT)), "admin-1")
 	if _, err := h.CreateBot(ctx, &pb.CreateBotReq{Email: "ci@example.com", RoleId: "role-api"}); err != nil {
 		t.Fatalf("create: %v", err)

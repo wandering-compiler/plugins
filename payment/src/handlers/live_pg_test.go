@@ -33,6 +33,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	pb "github.com/wandering-compiler/plugins/payment/gen/pb"
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 	distxpb "github.com/wandering-compiler/sdk/go/pb/common/distx"
 	"github.com/wandering-compiler/sdk/go/service/tx/distx"
 	"github.com/wandering-compiler/sdk/go/service/tx/txregistry"
@@ -102,7 +103,7 @@ func livePG(t *testing.T) (*rig, *pgStore) {
 // the incoming side), or nil for a statement of its own.
 func (p *pgStore) conn(ctx context.Context) (*sql.Tx, func(), error) {
 	md, _ := metadata.FromOutgoingContext(ctx)
-	tx, adopted, release, err := txregistry.AdoptTx(metadata.NewIncomingContext(ctx, md), p.reg, livePGConn)
+	tx, adopted, release, err := txregistry.AdoptTx(authority.FromWire(ctx, md), p.reg, livePGConn)
 	if err != nil {
 		return nil, nil, status.Errorf(codes.InvalidArgument, "tx adoption: %v", err)
 	}

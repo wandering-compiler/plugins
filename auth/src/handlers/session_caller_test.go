@@ -11,6 +11,8 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
+
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 )
 
 // sessionCallerCtx is a caller as the gateway hands it to a handler: the
@@ -21,7 +23,7 @@ func sessionCallerCtx(uid, sessionTokenID string) context.Context {
 	if err != nil {
 		panic(err)
 	}
-	return metadata.NewIncomingContext(context.Background(), metadata.Pairs(
+	return authority.FromWire(context.Background(), metadata.Pairs(
 		scopeUserIDKey, uid,
 		userMetadataKey, base64.StdEncoding.EncodeToString(raw)))
 }
@@ -155,7 +157,7 @@ func actedForCallerCtx(uid string) context.Context {
 	if err != nil {
 		panic(err)
 	}
-	return metadata.NewIncomingContext(context.Background(), metadata.Pairs(
+	return authority.FromWire(context.Background(), metadata.Pairs(
 		scopeUserIDKey, uid,
 		userMetadataKey, base64.StdEncoding.EncodeToString(raw)))
 }

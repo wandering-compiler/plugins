@@ -15,6 +15,8 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
+
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 )
 
 // bot_token_guard: a machine account's address allowlist and use summary.
@@ -206,7 +208,7 @@ func TestBotGuard_AnAPITokenCallerIsRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(
+	ctx := authority.FromWire(context.Background(), metadata.Pairs(
 		scopeUserIDKey, "op-1", userMetadataKey, base64.StdEncoding.EncodeToString(raw)))
 	if _, err := h.SetBotAllowlist(ctx, &pb.SetBotAllowlistReq{UserId: "bot-1", Cidrs: []string{"10.0.0.1"}}); detailOf(t, err).GetCode() != CodeSessionRequired {
 		t.Errorf("set: %v", err)

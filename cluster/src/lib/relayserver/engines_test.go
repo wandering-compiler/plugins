@@ -10,6 +10,8 @@ import (
 	pb "github.com/wandering-compiler/plugins/cluster/gen/pb"
 	"github.com/wandering-compiler/plugins/cluster/lib/refusal"
 	"github.com/wandering-compiler/plugins/cluster/lib/tunnel"
+
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 )
 
 // Work for an engine goes only to a worker that runs it, or to one that named
@@ -85,7 +87,7 @@ func TestBackends_EnginesFollowTheAttachment(t *testing.T) {
 
 // pickNaming is pickWith for a call that also names the engine it expects.
 func pickNaming(pick tunnel.Picker, ticket, engine string) (tunnel.Backend, error) {
-	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(TicketHeader, ticket, EngineHeader, engine))
+	ctx := authority.FromWire(context.Background(), metadata.Pairs(TicketHeader, ticket, EngineHeader, engine))
 	return pick(ctx, "/acme.Work/Run")
 }
 

@@ -15,6 +15,7 @@ import (
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
 	"github.com/wandering-compiler/sdk/go/lib/principal"
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 	w17pb "github.com/wandering-compiler/sdk/go/pb/w17"
 )
 
@@ -81,7 +82,7 @@ func TestScopeDecorators_UnclassifiedFailureStaysOpaque(t *testing.T) {
 // authenticates, so the two agree. A gRPC caller can still name one org in
 // the request and another in its metadata; acting in either is a guess.
 func TestRefuseOtherOrg(t *testing.T) {
-	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(principal.ScopeKey("org_slug"), "acme"))
+	ctx := authority.FromWire(context.Background(), metadata.Pairs(principal.ScopeKey("org_slug"), "acme"))
 	if err := refuseOtherOrg(ctx, ""); err != nil {
 		t.Errorf("an empty org defers to authentication: %v", err)
 	}

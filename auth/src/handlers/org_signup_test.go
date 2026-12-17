@@ -12,6 +12,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/wandering-compiler/sdk/go/lib/acllock"
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
 )
@@ -107,7 +108,7 @@ func registrationVia(from, kinds, host string) context.Context {
 	if host != "" {
 		md.Set(hostHeader, host)
 	}
-	return metadata.NewIncomingContext(context.Background(), md)
+	return authority.FromWire(context.Background(), md)
 }
 
 // A registration without an invitation on the organization's host: an open

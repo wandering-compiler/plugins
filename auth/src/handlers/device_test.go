@@ -16,6 +16,8 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
+
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 )
 
 // Two device keys, as RFC 7638 thumbprints (43 base64url characters).
@@ -30,7 +32,7 @@ func withJKT(ctx context.Context, jkt string) context.Context {
 	md, _ := metadata.FromIncomingContext(ctx)
 	md = md.Copy()
 	md.Set(dpopJKTKey, jkt)
-	return metadata.NewIncomingContext(ctx, md)
+	return authority.FromWire(ctx, md)
 }
 
 // mintCtx is a mint request from the device testJKT.
@@ -237,7 +239,7 @@ func TestMintThumbprint_RefusesAMissingOrMalformedProof(t *testing.T) {
 func TestMintDevice_ANewDeviceIsRegisteredUntrusted(t *testing.T) {
 	m := newDeviceStore()
 	h := &AuthServiceHandler{Query: m, Mutation: m}
-	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(
+	ctx := authority.FromWire(context.Background(), metadata.Pairs(
 		"user-agent", "grpc-go/1.83.2", "x-forwarded-user-agent", "Firefox/140", "x-forwarded-for", "203.0.113.7, 10.0.0.1"))
 	dev, err := mintDevice(ctx, h, "u1", testJKT)
 	if err != nil {

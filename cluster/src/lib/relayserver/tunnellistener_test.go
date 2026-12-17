@@ -16,6 +16,8 @@ import (
 	"github.com/wandering-compiler/plugins/cluster/lib/refusal"
 	"github.com/wandering-compiler/plugins/cluster/lib/relaycore"
 	"github.com/wandering-compiler/plugins/cluster/lib/tunnel"
+
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 )
 
 // tunnelRig is the relay's TUNNEL listener on real TCP. clientAuth is what the
@@ -234,9 +236,9 @@ func TestServeTunnels_NilOnErrorStillClosesARefusedTunnel(t *testing.T) {
 // --- TicketPicker: the proxy's admission ---
 
 func pickWith(pick tunnel.Picker, ticket string) (tunnel.Backend, error) {
-	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(TicketHeader, ticket))
+	ctx := authority.FromWire(context.Background(), metadata.Pairs(TicketHeader, ticket))
 	if ticket == "" {
-		ctx = metadata.NewIncomingContext(context.Background(), metadata.MD{})
+		ctx = authority.FromWire(context.Background(), metadata.MD{})
 	}
 	return pick(ctx, "/acme.Work/Run")
 }

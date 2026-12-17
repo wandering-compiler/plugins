@@ -14,6 +14,7 @@ import (
 
 	"github.com/wandering-compiler/sdk/go/core/grpcerr"
 	"github.com/wandering-compiler/sdk/go/lib/acllock"
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 	w17pb "github.com/wandering-compiler/sdk/go/pb/w17"
 
 	pb "github.com/wandering-compiler/plugins/grant/gen/pb"
@@ -96,7 +97,7 @@ func as(userID, orgID string) context.Context {
 	if orgID != "" {
 		pairs = append(pairs, "x-w17-scope-org_id", orgID)
 	}
-	return metadata.NewIncomingContext(context.Background(), metadata.Pairs(pairs...))
+	return authority.FromWire(context.Background(), metadata.Pairs(pairs...))
 }
 
 // An organization proposes; nothing is shown until the backoffice approves;
@@ -229,7 +230,7 @@ func TestEnvelopeDecisions_TheBackofficeFromInsideAnOrganization(t *testing.T) {
 		md, _ := metadata.FromIncomingContext(ctx)
 		md = md.Copy()
 		md.Set("x-w17-scope-realm_permissions", "*")
-		return metadata.NewIncomingContext(context.Background(), md)
+		return authority.FromWire(context.Background(), md)
 	}
 	v1, err := h.ProposeEnvelope(as("admin", "org-acme"), &pb.ProposeEnvelopeReq{Fields: &pb.EnvelopeFields{DisplayName: "Acme"}})
 	if err != nil {
@@ -240,7 +241,7 @@ func TestEnvelopeDecisions_TheBackofficeFromInsideAnOrganization(t *testing.T) {
 		md, _ := metadata.FromIncomingContext(ctx)
 		md = md.Copy()
 		md.Set("x-w17-scope-realm_permissions", ids)
-		return metadata.NewIncomingContext(context.Background(), md)
+		return authority.FromWire(context.Background(), md)
 	}
 	if _, err := h.realmOnly(listed("1,3"), "ListEnvelopeProposals"); err != nil {
 		t.Errorf("a realm-wide role listing ListEnvelopeProposals (3): %v", err)

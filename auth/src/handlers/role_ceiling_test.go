@@ -12,6 +12,7 @@ import (
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
 	"github.com/wandering-compiler/sdk/go/lib/acllock"
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 )
 
 // withHeldPermissions adds the gateway's x-w17-user envelope to ctx — the
@@ -25,7 +26,7 @@ func withHeldPermissions(ctx context.Context, userID string, held ...int32) cont
 	md, _ := metadata.FromIncomingContext(ctx)
 	md = md.Copy()
 	md.Set(userMetadataKey, base64.StdEncoding.EncodeToString(raw))
-	return metadata.NewIncomingContext(ctx, md)
+	return authority.FromWire(ctx, md)
 }
 
 func TestRoleWithinCeiling(t *testing.T) {

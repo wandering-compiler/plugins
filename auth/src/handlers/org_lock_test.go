@@ -16,6 +16,8 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
+
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 )
 
 // lockRecorder records every LockOrganization, marked with whether the one
@@ -351,7 +353,7 @@ func TestCeiling_UnderTheLockCountsTeamsForASessionOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	md := metadata.Pairs(userMetadataKey, base64.StdEncoding.EncodeToString(raw), "x-w17-scope-org_id", "org-1")
-	token := context.WithValue(metadata.NewIncomingContext(context.Background(), md), orgLockKey{}, "org-1")
+	token := context.WithValue(authority.FromWire(context.Background(), md), orgLockKey{}, "org-1")
 	if got, err := heldUnderOrgLock(token, h, held); err != nil || !reflect.DeepEqual(got, map[int32]bool{1: true}) {
 		t.Fatalf("API token: got %v, %v; want the team's permission gone", got, err)
 	}
@@ -368,7 +370,7 @@ func TestCeiling_UnderTheLockCountsTheCallersRealm(t *testing.T) {
 			t.Fatal(err)
 		}
 		md := metadata.Pairs(userMetadataKey, base64.StdEncoding.EncodeToString(raw))
-		return context.WithValue(inOrg(metadata.NewIncomingContext(context.Background(), md), "org-1"), orgLockKey{}, "org-1")
+		return context.WithValue(inOrg(authority.FromWire(context.Background(), md), "org-1"), orgLockKey{}, "org-1")
 	}
 	sessionRole := &pb.RoleGrant{RoleId: "r-session", PermissionIds: []int32{1, 2}}
 	apiRole := &pb.RoleGrant{RoleId: "r-api", PermissionIds: []int32{1}}

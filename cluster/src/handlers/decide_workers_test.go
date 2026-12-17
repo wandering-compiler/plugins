@@ -10,6 +10,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protowire"
 
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 	w17pb "github.com/wandering-compiler/sdk/go/pb/w17"
 
 	pb "github.com/wandering-compiler/plugins/cluster/gen/pb"
@@ -25,7 +26,7 @@ func signedIn(userID string) context.Context {
 	b = protowire.AppendTag(b, 2, protowire.BytesType)
 	b = protowire.AppendString(b, userID)
 	md := metadata.Pairs("x-w17-user", base64.StdEncoding.EncodeToString(b))
-	return metadata.NewIncomingContext(context.Background(), md)
+	return authority.FromWire(context.Background(), md)
 }
 
 // The decision is recorded under the signed-in operator, read from the

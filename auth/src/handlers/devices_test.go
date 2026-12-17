@@ -14,6 +14,8 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
+
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 )
 
 // deviceMock records what the `devices` management RPCs called.
@@ -79,7 +81,7 @@ func ctxOnDevice(t *testing.T, uid, sessionID, jkt string) context.Context {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return metadata.NewIncomingContext(context.Background(), metadata.Pairs(
+	return authority.FromWire(context.Background(), metadata.Pairs(
 		scopeUserIDKey, uid, userMetadataKey, base64.StdEncoding.EncodeToString(raw)))
 }
 

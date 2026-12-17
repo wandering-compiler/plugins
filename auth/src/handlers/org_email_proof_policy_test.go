@@ -12,6 +12,8 @@ import (
 	"google.golang.org/grpc/status"
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
+
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 )
 
 // floorRows is an organizations' address-proof floors store, mixed into the
@@ -203,7 +205,7 @@ func TestSetOrgEmailProof(t *testing.T) {
 // gating the method: otherwise every member could lower the floor.
 func TestSetMyOrgEmailProof(t *testing.T) {
 	m, h := floorPolicyFixture()
-	inAcme := metadata.NewIncomingContext(context.Background(), metadata.Pairs(
+	inAcme := authority.FromWire(context.Background(), metadata.Pairs(
 		scopeUserIDKey, "admin", "x-w17-scope-org_id", "org-acme", "x-w17-scope-org_slug", "acme"))
 	req := &pb.SetMyOrgEmailProofReq{Org: "acme", Floor: emailProofNone}
 

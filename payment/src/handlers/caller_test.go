@@ -12,6 +12,8 @@ import (
 	"google.golang.org/protobuf/encoding/protowire"
 
 	pb "github.com/wandering-compiler/plugins/payment/gen/pb"
+
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 )
 
 // envelope marshals an auth response the way a project's AuthResp would:
@@ -31,7 +33,7 @@ func envelope(uid string) []byte {
 
 // asCaller is a request that came through the gateway for uid.
 func asCaller(uid string) context.Context {
-	return metadata.NewIncomingContext(context.Background(),
+	return authority.FromWire(context.Background(),
 		metadata.Pairs(callerMetadataKey, base64.StdEncoding.EncodeToString(envelope(uid))))
 }
 
@@ -48,11 +50,11 @@ func TestUserIDField_ReadsField2AmongOthers(t *testing.T) {
 }
 
 func TestActingFor(t *testing.T) {
-	broken := metadata.NewIncomingContext(context.Background(), metadata.Pairs(callerMetadataKey, "%%%"))
-	noID := metadata.NewIncomingContext(context.Background(),
+	broken := authority.FromWire(context.Background(), metadata.Pairs(callerMetadataKey, "%%%"))
+	noID := authority.FromWire(context.Background(),
 		metadata.Pairs(callerMetadataKey, base64.StdEncoding.EncodeToString(envelope(""))))
-	empty := metadata.NewIncomingContext(context.Background(), metadata.Pairs(callerMetadataKey, ""))
-	repeated := metadata.NewIncomingContext(context.Background(), metadata.Pairs(
+	empty := authority.FromWire(context.Background(), metadata.Pairs(callerMetadataKey, ""))
+	repeated := authority.FromWire(context.Background(), metadata.Pairs(
 		callerMetadataKey, "",
 		callerMetadataKey, base64.StdEncoding.EncodeToString(envelope("user-a"))))
 	for _, c := range []struct {

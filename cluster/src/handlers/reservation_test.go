@@ -15,6 +15,8 @@ import (
 	pb "github.com/wandering-compiler/plugins/cluster/gen/pb"
 	"github.com/wandering-compiler/plugins/cluster/lib/refusal"
 	"github.com/wandering-compiler/plugins/cluster/lib/relaycore"
+
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 )
 
 // twoRelays stands two REAL relays up and a control plane over both, routed by
@@ -268,7 +270,7 @@ func TestReservationHandle_TagCoversTheRelay(t *testing.T) {
 // principal": that would give every such caller the one identity they share.
 func TestReservationHandle_AnUnreadableEnvelopeIsRefused(t *testing.T) {
 	h, _, _ := twoRelays(t, 1, 0)
-	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs("x-w17-user", "not base64!"))
+	ctx := authority.FromWire(context.Background(), metadata.Pairs("x-w17-user", "not base64!"))
 	if _, err := h.ReserveTask(ctx, &pb.ReserveTaskReq{}); status.Code(err) != codes.Unauthenticated {
 		t.Errorf("reserve: %v, want Unauthenticated", err)
 	}

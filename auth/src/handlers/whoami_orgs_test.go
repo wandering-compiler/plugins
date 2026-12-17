@@ -8,6 +8,8 @@ import (
 	"google.golang.org/grpc/metadata"
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
+
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 )
 
 // whoAmIMock answers the one query the enrichment makes.
@@ -35,7 +37,7 @@ func whoAmICtx(userID, orgID string) context.Context {
 	if orgID != "" {
 		pairs = append(pairs, "x-w17-scope-org_id", orgID)
 	}
-	return metadata.NewIncomingContext(context.Background(), metadata.Pairs(pairs...))
+	return authority.FromWire(context.Background(), metadata.Pairs(pairs...))
 }
 
 // WhoAmI answers "who am I and WHERE am I".

@@ -20,6 +20,8 @@ import (
 	"github.com/wandering-compiler/plugins/cluster/lib/regcode"
 	"github.com/wandering-compiler/plugins/cluster/lib/workeradmit"
 	"github.com/wandering-compiler/plugins/cluster/workerpb"
+
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 )
 
 type enrolRig struct {
@@ -227,7 +229,7 @@ func TestBanInterceptors_ApplyOnlyWhatWasSent(t *testing.T) {
 	reg := deliveredRegistry()
 	unary, _ := BanInterceptors(reg)
 	call := func(md metadata.MD) {
-		ctx := metadata.NewIncomingContext(context.Background(), md)
+		ctx := authority.FromWire(context.Background(), md)
 		_, _ = unary(ctx, nil, &grpc.UnaryServerInfo{}, func(context.Context, any) (any, error) { return nil, nil })
 	}
 	call(metadata.Pairs(workeradmit.BannedHeader, "aa"))

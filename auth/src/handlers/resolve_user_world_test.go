@@ -18,6 +18,7 @@ import (
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
 	"github.com/wandering-compiler/sdk/go/lib/acllock"
 	"github.com/wandering-compiler/sdk/go/lib/principal"
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 )
 
 // The shape ResolveUser exists for, as a world the real organization
@@ -237,7 +238,7 @@ func actingAs(t *testing.T, h *AuthServiceHandler, user, org string, locked bool
 	for k, v := range who.GetScopes() {
 		md.Set(principal.ScopeKey(k), v)
 	}
-	ctx := metadata.NewIncomingContext(context.Background(), md)
+	ctx := authority.FromWire(context.Background(), md)
 	if locked && who.GetScopes()["org_id"] != "" {
 		ctx = context.WithValue(ctx, orgLockKey{}, who.GetScopes()["org_id"])
 	}
@@ -396,7 +397,7 @@ func TestResolveUser_IgnoresThePrincipalTheRequestCarries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(
+	ctx := authority.FromWire(context.Background(), metadata.Pairs(
 		userMetadataKey, base64.StdEncoding.EncodeToString(forged),
 		principal.ScopeKey("org_id"), otherID,
 		principal.ScopeKey("user_id"), owner,
