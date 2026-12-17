@@ -5,8 +5,6 @@ import (
 	"testing"
 
 	"google.golang.org/grpc/metadata"
-
-	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 )
 
 // The callback URL is built on the host the browser used, as the gateway
@@ -15,7 +13,7 @@ import (
 func TestOAuthRedirectURI_FromTheForwardedHost(t *testing.T) {
 	h := &AuthServiceHandler{}
 	in := func(kv ...string) context.Context {
-		return authority.FromWire(context.Background(), metadata.Pairs(kv...))
+		return testWire(context.Background(), metadata.Pairs(kv...))
 	}
 	for name, c := range map[string]struct {
 		ctx  context.Context
@@ -43,7 +41,7 @@ func TestOAuthRedirectURI_FromTheForwardedHost(t *testing.T) {
 // path.
 func TestOAuthRedirectURI_CarriesTheSurfacePrefix(t *testing.T) {
 	in := func(kv ...string) context.Context {
-		return authority.FromWire(context.Background(), metadata.Pairs(kv...))
+		return testWire(context.Background(), metadata.Pairs(kv...))
 	}
 	h := &AuthServiceHandler{}
 	for name, c := range map[string]struct {

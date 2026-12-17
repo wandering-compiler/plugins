@@ -14,8 +14,6 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
-
-	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 )
 
 // Base-tier logout (no `devices` feature): revoke the
@@ -45,7 +43,7 @@ func ctxWithEnvelope(t *testing.T, userID, tokenID string) context.Context {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return authority.FromWire(context.Background(),
+	return testWire(context.Background(),
 		metadata.Pairs(userMetadataKey, base64.StdEncoding.EncodeToString(raw)))
 }
 

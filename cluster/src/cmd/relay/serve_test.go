@@ -21,7 +21,6 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
 	pb "github.com/wandering-compiler/plugins/cluster/gen/pb"
@@ -32,6 +31,8 @@ import (
 	"github.com/wandering-compiler/plugins/cluster/lib/relayserver"
 	"github.com/wandering-compiler/plugins/cluster/lib/workeradmit"
 	"github.com/wandering-compiler/plugins/cluster/lib/workerconn"
+	"github.com/wandering-compiler/sdk/go/lib/grpcclient"
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta"
 )
 
 // quiet sends the relay's log (fingerprint banner, listener shutdowns) to the
@@ -145,7 +146,7 @@ func (r *runningRelay) manage(t *testing.T, cp relaydial.Config) pb.ClusterServi
 type controlPlaneConn struct{ *grpc.ClientConn }
 
 func withBanSet(ctx context.Context) context.Context {
-	if md, ok := metadata.FromOutgoingContext(ctx); ok && len(md.Get(workeradmit.BannedHeader)) > 0 {
+	if len(reqmeta.WireMetadata(ctx).Get(workeradmit.BannedHeader)) > 0 {
 		return ctx
 	}
 	return workeradmit.WithBans(ctx, nil)
@@ -167,8 +168,7 @@ type work struct {
 }
 
 func (work) CheckWorkers(ctx context.Context, _ *pb.CheckWorkersReq) (*pb.CheckWorkersResp, error) {
-	md, _ := metadata.FromIncomingContext(ctx)
-	return &pb.CheckWorkersResp{Discovered: 42, UnreachableRelays: md.Get("x-acme-trace")}, nil
+	return &pb.CheckWorkersResp{Discovered: 42, UnreachableRelays: reqmeta.From(ctx).Custom("x-acme-trace")}, nil
 }
 
 // joinWorker enrols a real worker with a code from the relay, attaches it,
@@ -284,12 +284,12 @@ func schedule(t *testing.T, c pb.ClusterServiceClient) *pb.TaskGranted {
 func caller(t *testing.T, r *runningRelay, g *pb.TaskGranted) pb.ClusterServiceClient {
 	t.Helper()
 	want := g.GetCertFingerprint()
-	cc, err := grpc.NewClient(r.at.proxy.String(), grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{
+	cc, err := grpc.NewClient(r.at.proxy.String(), append(grpcclient.ExternalDialOptions(), grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{
 		MinVersion:            tls.VersionTLS13,
 		InsecureSkipVerify:    true, // #nosec G402 -- pinned below, as every hop in the cluster is
 		VerifyPeerCertificate: relaydial.PinnedVerifier("proxy", want),
 		VerifyConnection:      relaydial.PinnedConnectionVerifier("proxy", want),
-	})))
+	})))...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -297,8 +297,18 @@ func caller(t *testing.T, r *runningRelay, g *pb.TaskGranted) pb.ClusterServiceC
 	return pb.NewClusterServiceClient(cc)
 }
 
+// withTicket is ctx sending the ticket and a custom value of the caller's
+// own, through the SDK's typed outgoing metadata (the only way a value
+// reaches the wire since phase C).
 func withTicket(ctx context.Context, ticket string) context.Context {
-	return metadata.AppendToOutgoingContext(ctx, relayserver.TicketHeader, ticket, "x-acme-trace", "trace-7")
+	ctx, err := reqmeta.WithCustom(ctx, relayserver.TicketHeader, ticket)
+	if err == nil {
+		ctx, err = reqmeta.WithCustom(ctx, "x-acme-trace", "trace-7")
+	}
+	if err != nil {
+		panic(err)
+	}
+	return ctx
 }
 
 // The relay binary, whole: every listener is wired to the right half with the

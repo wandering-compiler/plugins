@@ -11,8 +11,6 @@ import (
 	"google.golang.org/grpc/status"
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
-
-	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 )
 
 // Machine accounts in a realm WITHOUT organizations — one organization, the
@@ -30,7 +28,7 @@ func withoutOrgs(t *testing.T) {
 // realmCaller is an operator of a realm without organizations: signed in, no
 // org in scope, the permissions Authenticate resolved on the envelope.
 func realmCaller(uid string, held ...int32) context.Context {
-	return withHeldPermissions(authority.FromWire(context.Background(),
+	return withHeldPermissions(testWire(context.Background(),
 		metadata.Pairs(scopeUserIDKey, uid)), uid, held...)
 }
 
@@ -205,7 +203,7 @@ func TestIssueBotToken_RefusesABotAboveTheOperator(t *testing.T) {
 			}
 			h := &AuthServiceHandler{Query: m, Mutation: m}
 			md := func() context.Context {
-				return authority.FromWire(context.Background(), metadata.Pairs(
+				return testWire(context.Background(), metadata.Pairs(
 					scopeUserIDKey, "op-1", "x-w17-scope-org_id", "org-1"))
 			}
 			_, err := h.IssueBotToken(withHeldPermissions(md(), "op-1", 7), &pb.IssueBotTokenReq{PublicKey: p256JWK, UserId: "bot-1"})

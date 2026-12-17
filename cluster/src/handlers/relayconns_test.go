@@ -15,7 +15,6 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/connectivity"
 	"google.golang.org/grpc/credentials/insecure"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
 
@@ -24,7 +23,9 @@ import (
 	"github.com/wandering-compiler/plugins/cluster/lib/relaycore"
 	"github.com/wandering-compiler/plugins/cluster/lib/relayserver"
 	"github.com/wandering-compiler/plugins/cluster/lib/resowner"
+	"github.com/wandering-compiler/plugins/cluster/lib/tunnel"
 	"github.com/wandering-compiler/plugins/cluster/lib/workeradmit"
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta"
 )
 
 // countDials wraps a handler's dialer and counts the connections it opens.
@@ -198,11 +199,11 @@ type banHeaders struct {
 
 func (b *banHeaders) interceptors() []grpc.ServerOption {
 	note := func(ctx context.Context) {
-		md, _ := metadata.FromIncomingContext(ctx)
+		v := reqmeta.From(ctx).Header(workeradmit.BannedHeader)
 		b.mu.Lock()
 		defer b.mu.Unlock()
 		b.calls++
-		if v := md.Get(workeradmit.BannedHeader); len(v) > 0 {
+		if len(v) > 0 {
 			b.full++
 			b.bytes += len(v[0])
 		}
@@ -475,7 +476,7 @@ type movingRelay struct {
 func (m *movingRelay) serve(t *testing.T, impl pb.ClusterServiceServer, opts ...grpc.ServerOption) *grpc.Server {
 	t.Helper()
 	lis := bufconn.Listen(1 << 20)
-	srv := grpc.NewServer(opts...)
+	srv := grpc.NewServer(append(tunnel.RecoverServerOptions(), opts...)...)
 	pb.RegisterClusterServiceServer(srv, impl)
 	go func() { _ = srv.Serve(lis) }()
 	t.Cleanup(srv.Stop)
@@ -486,14 +487,13 @@ func (m *movingRelay) serve(t *testing.T, impl pb.ClusterServiceServer, opts ...
 }
 
 func (m *movingRelay) dial(string, string) (*grpc.ClientConn, error) {
-	return grpc.NewClient("passthrough:///moving",
-		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
-			m.mu.Lock()
-			lis := m.lis
-			m.mu.Unlock()
-			return lis.DialContext(ctx)
-		}),
-		grpc.WithTransportCredentials(insecure.NewCredentials()))
+	return grpc.NewClient("passthrough:///moving", testDialOpts(grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
+		m.mu.Lock()
+		lis := m.lis
+		m.mu.Unlock()
+		return lis.DialContext(ctx)
+	}),
+		grpc.WithTransportCredentials(insecure.NewCredentials()))...)
 }
 
 // A relay replaced at the same url and pin by one that ignores a version sent
@@ -627,7 +627,7 @@ func (atDeadline) Err() error                  { return nil }
 func TestObserve_TheCallersDeadlineBeforeItsTimerIsTheCallerLeaving(t *testing.T) {
 	st := &store{relays: []Relay{{ID: "id-a", Name: "relay-a", URL: "a", Fingerprint: "f"}}}
 	h := &ClusterServiceHandler{Relays: st, Workers: &workerStore{}}
-	cc, err := grpc.NewClient("127.0.0.1:1", grpc.WithTransportCredentials(insecure.NewCredentials())) // lazy: never dialled here
+	cc, err := grpc.NewClient("127.0.0.1:1", testDialOpts(grpc.WithTransportCredentials(insecure.NewCredentials()))...) // lazy: never dialled here
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -682,7 +682,7 @@ func TestAcquire_ACallerLeavingKeepsAConnectionComingUp(t *testing.T) {
 		}
 	}()
 	h := &ClusterServiceHandler{DialTimeout: 5 * time.Second, Dial: func(target, _ string) (*grpc.ClientConn, error) {
-		return grpc.NewClient(target, grpc.WithTransportCredentials(insecure.NewCredentials()))
+		return grpc.NewClient(target, testDialOpts(grpc.WithTransportCredentials(insecure.NewCredentials()))...)
 	}}
 	t.Cleanup(func() { _ = h.Close(context.Background()) })
 	r := Relay{ID: "id-hole", Name: "hole", URL: hole.Addr().String(), Fingerprint: "f"}

@@ -20,7 +20,7 @@ import (
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
 
-	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
+	"github.com/wandering-compiler/sdk/go/lib/reqmd"
 )
 
 // device/sign-in-history: every sign-in attempt on every mint path appends
@@ -81,7 +81,7 @@ func keepHistory(h *AuthServiceHandler) *historyLog {
 }
 
 func outgoingTxID(ctx context.Context) string {
-	md, _ := metadata.FromOutgoingContext(ctx)
+	md, _ := reqmd.Metadata(ctx)
 	if v := md.Get("w17-tx-id"); len(v) > 0 {
 		return v[0]
 	}
@@ -111,7 +111,7 @@ func historyCtx(jkt string) context.Context {
 	if jkt != "" {
 		md.Set(dpopJKTKey, jkt)
 	}
-	return authority.FromWire(context.Background(), md)
+	return testWire(context.Background(), md)
 }
 
 // want is what one history row must say.
@@ -742,7 +742,7 @@ func deviceCallerCtx(uid, sessionTokenID, jkt string) context.Context {
 	if err != nil {
 		panic(err)
 	}
-	return authority.FromWire(context.Background(), metadata.Pairs(
+	return testWire(context.Background(), metadata.Pairs(
 		scopeUserIDKey, uid, userMetadataKey, base64.StdEncoding.EncodeToString(raw)))
 }
 
@@ -1152,7 +1152,7 @@ func TestSignInHistory_InvalidUTF8IsNotStored(t *testing.T) {
 	t.Cleanup(func() { signInDummyVerify = savedDummy })
 	m, h := newSignInStore(t, "u1")
 	log := keepHistory(h)
-	ctx := authority.FromWire(context.Background(), metadata.Pairs(
+	ctx := testWire(context.Background(), metadata.Pairs(
 		dpopJKTKey, testJKT,
 		forwardedUserAgentMetadataKey, "Firefox\xff/130",
 		clientIPMetadataKey, "203.0.113.9\xfe"))

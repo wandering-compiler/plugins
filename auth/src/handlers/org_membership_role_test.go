@@ -11,7 +11,6 @@ import (
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
 	"github.com/wandering-compiler/sdk/go/lib/principal"
-	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 	w17pb "github.com/wandering-compiler/sdk/go/pb/w17"
 )
 
@@ -60,10 +59,10 @@ func newMembershipRoleHandler(memberHolds ...string) (*AuthServiceHandler, *memb
 // inOrg puts the caller in an active organization, the way Authenticate's
 // org scope stamps it.
 func inOrg(ctx context.Context, orgID string) context.Context {
-	md, _ := metadata.FromIncomingContext(ctx)
+	md := testWireMD(ctx)
 	md = md.Copy()
 	md.Set("x-w17-scope-org_id", orgID)
-	return authority.FromWire(ctx, md)
+	return testWire(ctx, md)
 }
 
 func detailOf(t *testing.T, err error) *w17pb.ErrorDetail {
@@ -205,7 +204,7 @@ func TestUpdateOrgMembershipRole_OtherRefusals(t *testing.T) {
 // removal alike, and nothing is written.
 func TestManageMembership_RefusesAnotherOrgInTheRequest(t *testing.T) {
 	h, m := newMembershipRoleHandler()
-	ctx := authority.FromWire(context.Background(), metadata.Pairs(principal.ScopeKey("org_slug"), "acme"))
+	ctx := testWire(context.Background(), metadata.Pairs(principal.ScopeKey("org_slug"), "acme"))
 	_, err := h.UpdateOrgMembershipRole(ctx, &pb.UpdateOrgMembershipRoleReq{Id: "mem-1", Role: "org-viewer", Org: "other"})
 	if detailOf(t, err).GetCode() != CodeOrgMismatch {
 		t.Fatalf("role change in another org: %v", err)
@@ -230,7 +229,7 @@ func (memberListQuery) ListOrgMembersByOrg(_ context.Context, in *pb.ListOrgMemb
 // The member list names each membership, so a UI can change or remove it.
 func TestListOrgMembers_NamesTheMembership(t *testing.T) {
 	h := &AuthServiceHandler{Query: memberListQuery{}}
-	ctx := authority.FromWire(context.Background(), metadata.Pairs(principal.ScopeKey("user_id"), "u1", principal.ScopeKey("org_id"), "org-1"))
+	ctx := testWire(context.Background(), metadata.Pairs(principal.ScopeKey("user_id"), "u1", principal.ScopeKey("org_id"), "org-1"))
 	resp, err := h.ListOrgMembers(ctx, &pb.ListOrgMembersReq{})
 	if err != nil {
 		t.Fatal(err)

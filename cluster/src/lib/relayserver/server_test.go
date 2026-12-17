@@ -20,6 +20,7 @@ import (
 	"github.com/wandering-compiler/plugins/cluster/lib/refusal"
 	"github.com/wandering-compiler/plugins/cluster/lib/regcode"
 	"github.com/wandering-compiler/plugins/cluster/lib/relaycore"
+	"github.com/wandering-compiler/plugins/cluster/lib/tunnel"
 	"github.com/wandering-compiler/plugins/cluster/lib/workeradmit"
 )
 
@@ -62,13 +63,12 @@ func configured(t *testing.T, pool *relaycore.Pool) *Server {
 func serveManagement(t *testing.T, s *Server, opts ...grpc.ServerOption) pb.ClusterServiceClient {
 	t.Helper()
 	lis := bufconn.Listen(1 << 20)
-	srv := grpc.NewServer(opts...)
+	srv := grpc.NewServer(append(tunnel.RecoverServerOptions(), opts...)...)
 	pb.RegisterClusterServiceServer(srv, s)
 	go func() { _ = srv.Serve(lis) }()
 	t.Cleanup(srv.Stop)
-	cc, err := grpc.NewClient("passthrough:///relay",
-		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return lis.DialContext(ctx) }),
-		grpc.WithTransportCredentials(insecure.NewCredentials()))
+	cc, err := grpc.NewClient("passthrough:///relay", testDialOpts(grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return lis.DialContext(ctx) }),
+		grpc.WithTransportCredentials(insecure.NewCredentials()))...)
 	if err != nil {
 		t.Fatal(err)
 	}

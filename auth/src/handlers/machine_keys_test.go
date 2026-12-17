@@ -19,8 +19,6 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
-
-	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 )
 
 // API tokens and machine-account tokens bound to a public key the request
@@ -138,7 +136,7 @@ func operatorCtx(uid, jkt string) context.Context {
 	if err != nil {
 		panic(err)
 	}
-	return authority.FromWire(context.Background(), metadata.Pairs(
+	return testWire(context.Background(), metadata.Pairs(
 		scopeUserIDKey, uid, "x-w17-scope-org_id", "org-1",
 		userMetadataKey, base64.StdEncoding.EncodeToString(raw),
 		forwardedUserAgentMetadataKey, historyUA, clientIPMetadataKey, historyIP))
@@ -705,7 +703,7 @@ func TestIssueBotToken_AnAPITokenCallerIsRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := authority.FromWire(context.Background(), metadata.Pairs(
+	ctx := testWire(context.Background(), metadata.Pairs(
 		scopeUserIDKey, "op-1", "x-w17-scope-org_id", "org-1", userMetadataKey, base64.StdEncoding.EncodeToString(raw)))
 	// With a key and without (a bearer token, device/bot-bearer) alike.
 	for _, key := range []string{p256JWK, ""} {
@@ -743,7 +741,7 @@ func cliSessionCtx(uid, sid, jkt string) context.Context {
 	if err != nil {
 		panic(err)
 	}
-	return authority.FromWire(context.Background(), metadata.Pairs(
+	return testWire(context.Background(), metadata.Pairs(
 		scopeUserIDKey, uid, "x-w17-scope-org_id", "org-1", userMetadataKey, base64.StdEncoding.EncodeToString(raw)))
 }
 

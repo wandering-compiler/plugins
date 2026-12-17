@@ -11,7 +11,6 @@ import (
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
 	"github.com/wandering-compiler/sdk/go/lib/acllock"
-	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 )
 
 // A request naming no organization from a member of several is narrowed to
@@ -161,7 +160,7 @@ func TestAnswerProductRoles_SaysWhatAnUnnamedOrganizationSetAside(t *testing.T) 
 // is never marked unnamed whichever channel carried it.
 func TestResolveOrgScope_SelectorInHeadersIsNamed(t *testing.T) {
 	h := twoOrgHandler()
-	ctx := memoCtx(authority.FromWire(context.Background(), metadata.MD{}))
+	ctx := memoCtx(testWire(context.Background(), metadata.MD{}))
 	if err := resolveOrgScope(ctx, h, "multi", map[string]string{orgScopeMetadataKey: "a"}, map[string]string{}, map[string]string{}); err != nil {
 		t.Fatal(err)
 	}

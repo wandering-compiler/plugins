@@ -13,8 +13,6 @@ import (
 	"google.golang.org/grpc/status"
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
-
-	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 )
 
 // orgMock backs the org_membership query surface (ListUserOrgs +
@@ -60,12 +58,12 @@ func ctxWithOrg(slug string) context.Context {
 	if slug == "" {
 		return context.Background()
 	}
-	return authority.FromWire(context.Background(), metadata.Pairs(orgScopeMetadataKey, slug))
+	return testWire(context.Background(), metadata.Pairs(orgScopeMetadataKey, slug))
 }
 
 // orgAuthedCtx threads the gateway-resolved principal (for ListMyOrgs).
 func orgAuthedCtx(uid string) context.Context {
-	return authority.FromWire(context.Background(), metadata.Pairs(scopeUserIDKey, uid))
+	return testWire(context.Background(), metadata.Pairs(scopeUserIDKey, uid))
 }
 
 func TestResolveOrgScope(t *testing.T) {
@@ -699,7 +697,7 @@ func TestOwnerFlagsAreAlwaysFalse(t *testing.T) {
 		}
 	}
 	members, err := (&AuthServiceHandler{Query: memberListQuery{}}).ListOrgMembers(
-		authority.FromWire(context.Background(), metadata.Pairs(scopeUserIDKey, "u1", "x-w17-scope-org_id", "org-1")),
+		testWire(context.Background(), metadata.Pairs(scopeUserIDKey, "u1", "x-w17-scope-org_id", "org-1")),
 		&pb.ListOrgMembersReq{})
 	if err != nil {
 		t.Fatal(err)

@@ -70,7 +70,7 @@ func TestARelayAddressTheFormAcceptsCanBeDialled(t *testing.T) {
 		if !re.MatchString(a) {
 			continue
 		}
-		cc, err := grpc.NewClient(a, grpc.WithTransportCredentials(insecure.NewCredentials()))
+		cc, err := grpc.NewClient(a, testDialOpts(grpc.WithTransportCredentials(insecure.NewCredentials()))...)
 		if err != nil {
 			t.Errorf("the pattern accepts %q, but grpc cannot dial it: %v", a, err)
 			continue

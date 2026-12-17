@@ -15,8 +15,7 @@ import (
 // nothing in these tests sends a byte through it.
 func conn(t *testing.T) *grpc.ClientConn {
 	t.Helper()
-	c, err := grpc.NewClient("passthrough:///unused",
-		grpc.WithTransportCredentials(insecure.NewCredentials()))
+	c, err := grpc.NewClient("passthrough:///unused", testDialOpts(grpc.WithTransportCredentials(insecure.NewCredentials()))...)
 	if err != nil {
 		t.Fatal(err)
 	}

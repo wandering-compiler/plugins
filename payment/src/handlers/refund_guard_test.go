@@ -10,10 +10,10 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
 	pb "github.com/wandering-compiler/plugins/payment/gen/pb"
+	"github.com/wandering-compiler/sdk/go/lib/reqmd"
 	distxpb "github.com/wandering-compiler/sdk/go/pb/common/distx"
 )
 
@@ -109,7 +109,7 @@ func (l *rowLocks) open() int {
 }
 
 func txOf(ctx context.Context) string {
-	md, _ := metadata.FromOutgoingContext(ctx)
+	md, _ := reqmd.Metadata(ctx)
 	if v := md.Get("w17-tx-id"); len(v) > 0 {
 		return v[0]
 	}

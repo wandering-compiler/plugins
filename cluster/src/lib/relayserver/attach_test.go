@@ -137,7 +137,7 @@ func (r *workerRig) dial(t *testing.T, w *worker) workerpb.WorkerAttachClient {
 	if w != nil {
 		cfg.Certificates = []tls.Certificate{w.cert}
 	}
-	cc, err := grpc.NewClient(r.addr, grpc.WithTransportCredentials(credentials.NewTLS(cfg)))
+	cc, err := grpc.NewClient(r.addr, testDialOpts(grpc.WithTransportCredentials(credentials.NewTLS(cfg)))...)
 	if err != nil {
 		t.Fatal(err)
 	}

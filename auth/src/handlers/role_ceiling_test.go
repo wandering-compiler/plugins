@@ -6,13 +6,11 @@ import (
 	"testing"
 
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
 	"github.com/wandering-compiler/sdk/go/lib/acllock"
-	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 )
 
 // withHeldPermissions adds the gateway's x-w17-user envelope to ctx — the
@@ -23,10 +21,10 @@ func withHeldPermissions(ctx context.Context, userID string, held ...int32) cont
 	if err != nil {
 		panic(err)
 	}
-	md, _ := metadata.FromIncomingContext(ctx)
+	md := testWireMD(ctx)
 	md = md.Copy()
 	md.Set(userMetadataKey, base64.StdEncoding.EncodeToString(raw))
-	return authority.FromWire(ctx, md)
+	return testWire(ctx, md)
 }
 
 func TestRoleWithinCeiling(t *testing.T) {
