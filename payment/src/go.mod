@@ -4,7 +4,7 @@ go 1.27.0
 
 require (
 	github.com/lib/pq v1.12.3
-	github.com/wandering-compiler/sdk/go v0.3.0-rc.2.0.20261217205726-3e95133825f6
+	github.com/wandering-compiler/sdk/go v0.3.0-rc.3.0.20261217224806-575a006a9886
 	google.golang.org/grpc v1.83.2
 	google.golang.org/protobuf v1.36.12
 )
