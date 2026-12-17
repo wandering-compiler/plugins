@@ -81,7 +81,7 @@ func TestScopeDecorators_UnclassifiedFailureStaysOpaque(t *testing.T) {
 // authenticates, so the two agree. A gRPC caller can still name one org in
 // the request and another in its metadata; acting in either is a guess.
 func TestRefuseOtherOrg(t *testing.T) {
-	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(principal.ScopeKey("org_slug"), "acme"))
+	ctx := testWire(context.Background(), metadata.Pairs(principal.ScopeKey("org_slug"), "acme"))
 	if err := refuseOtherOrg(ctx, ""); err != nil {
 		t.Errorf("an empty org defers to authentication: %v", err)
 	}

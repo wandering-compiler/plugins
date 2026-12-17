@@ -79,7 +79,7 @@ func ctxOnDevice(t *testing.T, uid, sessionID, jkt string) context.Context {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return metadata.NewIncomingContext(context.Background(), metadata.Pairs(
+	return testWire(context.Background(), metadata.Pairs(
 		scopeUserIDKey, uid, userMetadataKey, base64.StdEncoding.EncodeToString(raw)))
 }
 

@@ -12,6 +12,8 @@ import (
 	"google.golang.org/grpc/status"
 
 	pb "github.com/wandering-compiler/plugins/payment/gen/pb"
+
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 )
 
 // Every way an inbound webhook can fail authentication must get the same
@@ -53,7 +55,7 @@ func TestIngestStripe_AuthenticationRefusals(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			ctx := context.Background()
 			if c.md {
-				ctx = metadata.NewIncomingContext(ctx, metadata.Pairs("stripe-signature", c.sig))
+				ctx = authority.FromWire(ctx, metadata.Pairs("stripe-signature", c.sig))
 			}
 			_, err := r.h.IngestStripe(ctx, &pb.IngestStripeReq{RawPayload: c.body})
 			if status.Code(err) != codes.Unauthenticated {

@@ -13,7 +13,7 @@ import (
 func TestOAuthRedirectURI_FromTheForwardedHost(t *testing.T) {
 	h := &AuthServiceHandler{}
 	in := func(kv ...string) context.Context {
-		return metadata.NewIncomingContext(context.Background(), metadata.Pairs(kv...))
+		return testWire(context.Background(), metadata.Pairs(kv...))
 	}
 	for name, c := range map[string]struct {
 		ctx  context.Context
@@ -41,7 +41,7 @@ func TestOAuthRedirectURI_FromTheForwardedHost(t *testing.T) {
 // path.
 func TestOAuthRedirectURI_CarriesTheSurfacePrefix(t *testing.T) {
 	in := func(kv ...string) context.Context {
-		return metadata.NewIncomingContext(context.Background(), metadata.Pairs(kv...))
+		return testWire(context.Background(), metadata.Pairs(kv...))
 	}
 	h := &AuthServiceHandler{}
 	for name, c := range map[string]struct {

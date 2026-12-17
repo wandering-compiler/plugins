@@ -41,7 +41,7 @@ func (m *pagedMembers) ListOrgMembersByOrg(_ context.Context, in *pb.ListOrgMemb
 }
 
 func memberPageCtx() context.Context {
-	return metadata.NewIncomingContext(context.Background(), metadata.Pairs(principal.ScopeKey("user_id"), "u1", principal.ScopeKey("org_id"), "org-1"))
+	return testWire(context.Background(), metadata.Pairs(principal.ScopeKey("user_id"), "u1", principal.ScopeKey("org_id"), "org-1"))
 }
 
 // An organization's members come a page at a time, and walking the pages by

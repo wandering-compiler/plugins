@@ -525,7 +525,7 @@ func TestScheduleTask_ABlackHoledRelayIsSkippedWithinTheDialTimeout(t *testing.T
 			if target == "b" {
 				return dialB(target, fp)
 			}
-			return grpc.NewClient(target, grpc.WithTransportCredentials(insecure.NewCredentials()))
+			return grpc.NewClient(target, testDialOpts(grpc.WithTransportCredentials(insecure.NewCredentials()))...)
 		},
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
@@ -553,7 +553,7 @@ func TestScheduleTask_ABlackHoledRelayIsSkippedWithinTheDialTimeout(t *testing.T
 // unreachable relay, reported at once rather than waited on.
 func TestAcquire_AShutDownConnectionIsUnreachable(t *testing.T) {
 	h := &ClusterServiceHandler{Dial: func(target, _ string) (*grpc.ClientConn, error) {
-		cc, err := grpc.NewClient(target, grpc.WithTransportCredentials(insecure.NewCredentials()))
+		cc, err := grpc.NewClient(target, testDialOpts(grpc.WithTransportCredentials(insecure.NewCredentials()))...)
 		if err == nil {
 			_ = cc.Close()
 		}
@@ -771,7 +771,7 @@ func TestHandlers_RelayOnlyMethodsAreUnimplemented(t *testing.T) {
 // A stream to a relay whose connection is already closed fails at once with
 // an error the placement loop treats as unreachable — not a hang.
 func TestRelayClient_ScheduleTaskOnAClosedConnection(t *testing.T) {
-	cc, err := grpc.NewClient("passthrough:///closed", grpc.WithTransportCredentials(insecure.NewCredentials()))
+	cc, err := grpc.NewClient("passthrough:///closed", testDialOpts(grpc.WithTransportCredentials(insecure.NewCredentials()))...)
 	if err != nil {
 		t.Fatal(err)
 	}

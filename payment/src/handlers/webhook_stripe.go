@@ -7,13 +7,14 @@ import (
 	"strings"
 
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
 	"github.com/wandering-compiler/plugins/payment/lib/backend"
 	"github.com/wandering-compiler/plugins/payment/lib/backend/stripe"
 
 	pb "github.com/wandering-compiler/plugins/payment/gen/pb"
+
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta"
 )
 
 // stripeSignatureMetadataKey is the lowercase gRPC-metadata key the
@@ -600,11 +601,7 @@ func (h *PaymentServiceHandler) holdAmountMismatch(ctx context.Context, ev strip
 // metadataValue reads the first value for a lowercase metadata key from
 // the incoming gRPC context (empty if absent).
 func metadataValue(ctx context.Context, key string) string {
-	md, ok := metadata.FromIncomingContext(ctx)
-	if !ok {
-		return ""
-	}
-	if vs := md.Get(key); len(vs) > 0 {
+	if vs := reqmeta.From(ctx).Header(key); len(vs) > 0 {
 		return vs[0]
 	}
 	return ""

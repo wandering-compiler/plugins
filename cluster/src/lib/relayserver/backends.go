@@ -9,12 +9,13 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/connectivity"
-	"google.golang.org/grpc/metadata"
 
 	"github.com/wandering-compiler/plugins/cluster/lib/refusal"
 	"github.com/wandering-compiler/plugins/cluster/lib/relaycore"
 	"github.com/wandering-compiler/plugins/cluster/lib/tunnel"
 	"github.com/wandering-compiler/plugins/cluster/lib/workeradmit"
+
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta"
 )
 
 // TicketHeader carries the grant a caller redeems at the proxy.
@@ -30,6 +31,11 @@ const TicketHeader = "w17-cluster-ticket"
 // worker: the relay forwards the RESERVATION's engine under this key (none
 // for a reservation that bound none), and the worker routes on that.
 const EngineHeader = "w17-cluster-engine"
+
+// The relay's request keys are the cluster plugin's own custom values: a
+// caller sends both (untrusted: the relay checks the ticket and replaces
+// the engine with the reservation's).
+func init() { reqmeta.DeclarePluginCustom("cluster", false, TicketHeader, EngineHeader) }
 
 // Backends is the set of workers currently attached to this relay.
 //
@@ -783,8 +789,8 @@ func (b *Backends) takeFor(admitted func(string) bool, engine string) (*grpc.Cli
 // it already spent.
 func TicketPicker(pool *relaycore.Pool, backends *Backends, workers *workeradmit.Registry) tunnel.Picker {
 	return func(ctx context.Context, _ string) (tunnel.Backend, error) {
-		md, _ := metadata.FromIncomingContext(ctx)
-		vals := md.Get(TicketHeader)
+		in := reqmeta.From(ctx)
+		vals := in.Header(TicketHeader)
 		if len(vals) == 0 || vals[0] == "" {
 			return tunnel.Backend{}, refusal.New(codes.Unauthenticated, refusal.TicketMissing,
 				"relay: no "+TicketHeader+" — ask the control plane to schedule a task and send the ticket it grants")
@@ -794,7 +800,7 @@ func TicketPicker(pool *relaycore.Pool, backends *Backends, workers *workeradmit
 		// reservation and then forwards the reservation's engine in its place:
 		// the worker routes on the relay's word, never the caller's.
 		named := ""
-		if ev := md.Get(EngineHeader); len(ev) > 0 {
+		if ev := in.Header(EngineHeader); len(ev) > 0 {
 			named = ev[0]
 		}
 		engine, err := pool.ClaimEngine(vals[0], named)

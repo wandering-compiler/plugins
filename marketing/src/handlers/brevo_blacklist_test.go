@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/wandering-compiler/sdk/go/core/grpcerr"
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 
 	pb "github.com/wandering-compiler/plugins/marketing/gen/pb"
 	"github.com/wandering-compiler/plugins/marketing/lib/brevo"
@@ -184,7 +185,7 @@ func webhook(t *testing.T, l *ledger, token string, h *hookCalls) *brevoWebhook 
 }
 
 func withToken(token string) context.Context {
-	return metadata.NewIncomingContext(context.Background(), metadata.Pairs(brevoWebhookTokenKey, token))
+	return authority.FromWire(context.Background(), metadata.Pairs(brevoWebhookTokenKey, token))
 }
 
 const unsubscribe = `{"id":1,"camp_id":7,"email":"A@X.example","event":"unsubscribe","date_event":"2026-10-02 09:00:00","ts_event":1791018000}`

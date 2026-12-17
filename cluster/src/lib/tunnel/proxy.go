@@ -7,10 +7,9 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
-	"github.com/wandering-compiler/sdk/go/lib/principal"
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta"
 
 	"github.com/wandering-compiler/plugins/cluster/lib/refusal"
 )
@@ -52,14 +51,13 @@ func Handler(pick Picker) grpc.StreamHandler {
 		}
 		defer be.Release()
 
-		// The caller's metadata travels as-is, less what the picker consumed
-		// to admit the call and less every key only a gateway may write. The
-		// relay adds nothing and removes nothing else: it is a pipe, and a pipe
-		// that edited the worker's headers would be a second place where the
-		// worker's contract lives. Every other header, an authorization header
-		// the caller sent included, reaches the worker — a machine the deploy
-		// enrolled, so a caller must not send it credentials meant for another
-		// service.
+		// The caller's custom values travel as they came (reqmeta.RelayCustom),
+		// less what the picker consumed to admit the call. Nothing else of the
+		// caller's does: no system value (the identity envelope, the scopes,
+		// the labels, the transaction, the trace), no credential and no
+		// transport key — a worker is a machine the deploy enrolled, and what
+		// it reads of a call is the caller's custom values and the relay's
+		// word, never a header the caller chose for another service.
 		//
 		// The gateway-owned keys (principal.IsEdgeReservedKey: the identity
 		// envelope and scopes under `x-w17-*`, the labels under `w17-label-*`,
@@ -70,22 +68,19 @@ func Handler(pick Picker) grpc.StreamHandler {
 		// from the SDK pieces that read them would otherwise take the ticket
 		// holder's word for who is calling, in which organization, inside
 		// which transaction.
-		md, _ := metadata.FromIncomingContext(ss.Context())
-		md = md.Copy()
+		out := reqmeta.RelayCustom(ss.Context(), reqmeta.From(ss.Context()))
 		for _, k := range be.Consumed {
-			md.Delete(k)
-		}
-		for k := range md {
-			if principal.IsEdgeReservedKey(k) {
-				delete(md, k)
-			}
+			out, _ = reqmeta.WithCustom(out, k)
 		}
 		// After the strip: what the backend sets (the reservation's engine)
 		// is the relay's word, not the caller's, and must reach the worker.
 		for k, v := range be.Set {
-			md.Set(k, v)
+			var err error
+			if out, err = reqmeta.WithCustom(out, k, v); err != nil {
+				return status.Errorf(codes.Internal, "relay: cannot forward %s: %v", k, err)
+			}
 		}
-		ctx, cancel := context.WithCancel(metadata.NewOutgoingContext(ss.Context(), md))
+		ctx, cancel := context.WithCancel(out)
 		defer cancel()
 
 		// Bidirectional in the DESCRIPTOR regardless of what the real method

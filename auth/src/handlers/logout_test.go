@@ -43,7 +43,7 @@ func ctxWithEnvelope(t *testing.T, userID, tokenID string) context.Context {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return metadata.NewIncomingContext(context.Background(),
+	return testWire(context.Background(),
 		metadata.Pairs(userMetadataKey, base64.StdEncoding.EncodeToString(raw)))
 }
 

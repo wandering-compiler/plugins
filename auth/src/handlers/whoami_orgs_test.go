@@ -35,7 +35,7 @@ func whoAmICtx(userID, orgID string) context.Context {
 	if orgID != "" {
 		pairs = append(pairs, "x-w17-scope-org_id", orgID)
 	}
-	return metadata.NewIncomingContext(context.Background(), metadata.Pairs(pairs...))
+	return testWire(context.Background(), metadata.Pairs(pairs...))
 }
 
 // WhoAmI answers "who am I and WHERE am I".

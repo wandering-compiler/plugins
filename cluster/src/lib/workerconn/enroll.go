@@ -206,12 +206,11 @@ func clientTLS(cfg Config, withCert bool) *tls.Config {
 }
 
 func dialAttach(cfg Config, withCert bool) (*grpc.ClientConn, error) {
-	return grpc.NewClient(cfg.RelayAddress,
-		// Keepalive because the attach stream IS this worker's availability: a
-		// relay that vanished without a RST would otherwise leave the worker
-		// believing itself attached, and its loop would never reconnect.
-		tunnel.ClientKeepalive(),
-		grpc.WithTransportCredentials(credentials.NewTLS(clientTLS(cfg, withCert))))
+	// Keepalive because the attach stream IS this worker's availability: a
+	// relay that vanished without a RST would otherwise leave the worker
+	// believing itself attached, and its loop would never reconnect.
+	return grpc.NewClient(cfg.RelayAddress, append(tunnel.ClientOptions(),
+		grpc.WithTransportCredentials(credentials.NewTLS(clientTLS(cfg, withCert))))...)
 }
 
 // certificateUsable reports whether the stored certificate can still open a

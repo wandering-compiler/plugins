@@ -402,9 +402,7 @@ func (h *ClusterServiceHandler) IssueRegistrationCode(
 	ctx context.Context, req *pb.IssueRegistrationCodeReq,
 ) (*pb.IssueRegistrationCodeResp, error) {
 	if len(req.GetIds()) != 1 {
-		return nil, grpcerr.ForUser(ctx, codes.InvalidArgument, "ClusterService.IssueRegistrationCode",
-			fmt.Sprintf("cluster: a registration code is for exactly one relay, %d were selected", len(req.GetIds())),
-			CodeSelectOneRelay, MsgSelectOneRelay)
+		return nil, grpcerr.User(ctx, codes.InvalidArgument, CodeSelectOneRelay, MsgSelectOneRelay, grpcerr.WithDev(fmt.Sprintf("cluster: a registration code is for exactly one relay, %d were selected", len(req.GetIds()))))
 	}
 	ctx, err := h.withBans(ctx)
 	if err != nil {
@@ -412,7 +410,7 @@ func (h *ClusterServiceHandler) IssueRegistrationCode(
 	}
 	r, err := h.Relays.Get(ctx, req.GetIds()[0])
 	if errors.Is(err, ErrRelayNotFound) {
-		return nil, relayNotFound(ctx, "ClusterService.IssueRegistrationCode", req.GetIds()[0])
+		return nil, relayNotFound(ctx, req.GetIds()[0])
 	}
 	if err != nil {
 		return nil, grpcerr.ReplaySafe(status.Errorf(codes.Unavailable, "cluster: cannot read the relay registry: %v", err))

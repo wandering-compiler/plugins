@@ -58,7 +58,7 @@ func DialGranted(ctx context.Context, g *pb.TaskGranted, opts ...grpc.DialOption
 			errs = append(errs, fmt.Errorf("%s: %w", addr, err))
 			continue
 		}
-		return grpc.NewClient(addr, append([]grpc.DialOption{tunnel.ClientKeepalive(), grpc.WithTransportCredentials(credentials.NewTLS(cfg))}, opts...)...)
+		return grpc.NewClient(addr, append(append(tunnel.ClientOptions(), grpc.WithTransportCredentials(credentials.NewTLS(cfg))), opts...)...)
 	}
 	return nil, fmt.Errorf("relaydial: no address of the grant answered: %w", errors.Join(errs...))
 }

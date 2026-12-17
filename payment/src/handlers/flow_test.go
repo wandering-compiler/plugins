@@ -17,6 +17,8 @@ import (
 
 	pb "github.com/wandering-compiler/plugins/payment/gen/pb"
 	"github.com/wandering-compiler/plugins/payment/lib/backend"
+
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 )
 
 // rig wires a PaymentServiceHandler to the stateful store (memStore) and
@@ -42,7 +44,7 @@ func newRig(t *testing.T) *rig {
 var bg = context.Background()
 
 func (r *rig) deliverSigned(body []byte, sig string) (*pb.IngestStripeResp, error) {
-	ctx := metadata.NewIncomingContext(bg, metadata.Pairs("stripe-signature", sig))
+	ctx := authority.FromWire(bg, metadata.Pairs("stripe-signature", sig))
 	return r.h.IngestStripe(ctx, &pb.IngestStripeReq{RawPayload: body})
 }
 
@@ -1436,7 +1438,7 @@ func TestRefundPayment_ValidatesAmountBeforeTheBackend(t *testing.T) {
 }
 
 func TestMetadataValue_KeyAbsent(t *testing.T) {
-	ctx := metadata.NewIncomingContext(bg, metadata.Pairs("x-other", "v"))
+	ctx := authority.FromWire(bg, metadata.Pairs("x-other", "v"))
 	if metadataValue(ctx, "stripe-signature") != "" {
 		t.Error("absent key must read empty")
 	}

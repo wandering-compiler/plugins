@@ -12,11 +12,11 @@ import (
 	"unicode/utf8"
 
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
 	"github.com/wandering-compiler/sdk/go/lib/principal"
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta"
 )
 
 // This file implements the `org_membership` feature — GitHub-style
@@ -723,14 +723,7 @@ func orgSlugFromHeaders(headers map[string]string) string {
 // orgSlugFromContext reads the gateway-forwarded active-org slug from the
 // incoming gRPC metadata. Empty when absent.
 func orgSlugFromContext(ctx context.Context) string {
-	md, ok := metadata.FromIncomingContext(ctx)
-	if !ok {
-		return ""
-	}
-	if v := md.Get(orgScopeMetadataKey); len(v) > 0 {
-		return v[0]
-	}
-	return ""
+	return reqmeta.From(ctx).OrgSelector()
 }
 
 // ListMyOrgs returns the organizations the bearer-authenticated caller is a

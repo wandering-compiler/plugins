@@ -299,7 +299,7 @@ func (h *PaymentServiceHandler) Subscribe(ctx context.Context, req *pb.Subscribe
 	}
 	plan := planResp.GetPlan()
 	if plan == nil {
-		return nil, grpcerr.ForUser(ctx, codes.NotFound, methodPrefix, "plan not found", codePlanNotFound, MsgPlanNotFound)
+		return nil, grpcerr.User(ctx, codes.NotFound, codePlanNotFound, MsgPlanNotFound, grpcerr.WithDev("plan not found"))
 	}
 	if plan.GetProviderPriceId() == "" {
 		return nil, invalidArg("plan has no provider price (not pushed to provider)")
@@ -354,7 +354,7 @@ func (h *PaymentServiceHandler) subscribeLocked(ctx, txCtx context.Context, req 
 		// The key names a subscription to another plan, which the provider's
 		// idempotency check would refuse too. Recording it would file that
 		// subscription under this plan.
-		return nil, false, false, grpcerr.ForUser(ctx, codes.AlreadyExists, methodPrefix, "idempotency_key already used for a different subscription", codeRequestReused, MsgRequestReused)
+		return nil, false, false, grpcerr.User(ctx, codes.AlreadyExists, codeRequestReused, MsgRequestReused, grpcerr.WithDev("idempotency_key already used for a different subscription"))
 	}
 	if found {
 		view, wrote, err := h.recordSubscription(ctx, txCtx, cust, plan, res)
@@ -399,14 +399,10 @@ func (h *PaymentServiceHandler) subscribeLocked(ctx, txCtx context.Context, req 
 			}
 			if st == pb.Subscription_INCOMPLETE {
 				// Waiting for a payment the provider gives no secret for.
-				return nil, false, false, grpcerr.ForUser(ctx, codes.FailedPrecondition, methodPrefix,
-					fmt.Sprintf("the principal's subscription to plan %q awaits a payment that cannot be confirmed from here", plan.GetSlug()),
-					codeSubscriptionPending, MsgSubscriptionPending)
+				return nil, false, false, grpcerr.User(ctx, codes.FailedPrecondition, codeSubscriptionPending, MsgSubscriptionPending, grpcerr.WithDev(fmt.Sprintf("the principal's subscription to plan %q awaits a payment that cannot be confirmed from here", plan.GetSlug())))
 			}
 		}
-		return nil, false, false, grpcerr.ForUser(ctx, codes.AlreadyExists, methodPrefix,
-			fmt.Sprintf("the principal is already subscribed to plan %q (%s)", plan.GetSlug(), st),
-			codeAlreadySubscribed, MsgAlreadySubscribed)
+		return nil, false, false, grpcerr.User(ctx, codes.AlreadyExists, codeAlreadySubscribed, MsgAlreadySubscribed, grpcerr.WithDev(fmt.Sprintf("the principal is already subscribed to plan %q (%s)", plan.GetSlug(), st)))
 	}
 
 	res, err = h.Backend.StartSubscription(ctx, backend.SubscriptionSpec{
@@ -455,7 +451,7 @@ func (h *PaymentServiceHandler) recordSubscription(ctx, writeCtx context.Context
 		if sub := got.GetSubscription(); sub != nil && sub.GetCustomerId() == cust.GetId() {
 			return &pb.SubscriptionView{Subscription: sub}, false, nil
 		}
-		return nil, false, grpcerr.ForUser(ctx, codes.AlreadyExists, methodPrefix, "idempotency_key already used for a different subscription", codeRequestReused, MsgRequestReused)
+		return nil, false, grpcerr.User(ctx, codes.AlreadyExists, codeRequestReused, MsgRequestReused, grpcerr.WithDev("idempotency_key already used for a different subscription"))
 	}
 	return nil, false, err
 }

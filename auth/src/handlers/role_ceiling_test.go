@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 
@@ -22,10 +21,10 @@ func withHeldPermissions(ctx context.Context, userID string, held ...int32) cont
 	if err != nil {
 		panic(err)
 	}
-	md, _ := metadata.FromIncomingContext(ctx)
+	md := testWireMD(ctx)
 	md = md.Copy()
 	md.Set(userMetadataKey, base64.StdEncoding.EncodeToString(raw))
-	return metadata.NewIncomingContext(ctx, md)
+	return testWire(ctx, md)
 }
 
 func TestRoleWithinCeiling(t *testing.T) {

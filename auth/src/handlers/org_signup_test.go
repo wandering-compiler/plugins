@@ -107,7 +107,7 @@ func registrationVia(from, kinds, host string) context.Context {
 	if host != "" {
 		md.Set(hostHeader, host)
 	}
-	return metadata.NewIncomingContext(context.Background(), md)
+	return testWire(context.Background(), md)
 }
 
 // A registration without an invitation on the organization's host: an open

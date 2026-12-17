@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta"
 	distxpb "github.com/wandering-compiler/sdk/go/pb/common/distx"
 	"github.com/wandering-compiler/sdk/go/service/tx/distx"
 
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
@@ -81,8 +81,7 @@ func (h *AuthServiceHandler) ChangePassword(ctx context.Context, req *pb.ChangeP
 	// The current password is a guess like a sign-in's, so it spends the same
 	// per-account budget, counted before it is checked: a stolen session is
 	// no unlimited oracle for the password (password_change/guess-budget).
-	md, _ := metadata.FromIncomingContext(ctx)
-	thumbprint := firstMeta(md, dpopJKTKey)
+	thumbprint := reqmeta.From(ctx).ProofKey()
 	if err := spendSignInBudget(ctx, h, userID, thumbprint); err != nil {
 		if errors.Is(err, errSignInThrottled) {
 			return nil, refusal(ctx, codes.ResourceExhausted, "password_change: the account's password guess budget is spent",

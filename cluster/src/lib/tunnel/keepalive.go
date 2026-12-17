@@ -5,6 +5,8 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/keepalive"
+
+	"github.com/wandering-compiler/sdk/go/lib/grpcclient"
 )
 
 // MaxMessage is the largest single message any hop of a relay carries, in
@@ -99,11 +101,22 @@ func WorkServerOptions() []grpc.ServerOption {
 // workDialOptions are the client half of WorkServerOptions, for the relay's
 // client over a tunnel.
 func workDialOptions() []grpc.DialOption {
-	return []grpc.DialOption{
-		ClientKeepalive(),
+	return append(ClientOptions(),
 		grpc.WithDefaultCallOptions(
 			grpc.MaxCallRecvMsgSize(MaxMessage),
 			grpc.MaxCallSendMsgSize(MaxMessage),
 		),
-	}
+	)
+}
+
+// ClientOptions are every cluster client's dial options beyond its
+// credentials: the keepalive (ClientKeepalive) and the SDK's serializer of
+// the call's request metadata. Request metadata is the SDK's typed value in
+// a w17 process, so a connection without the serializer sends none of what
+// the caller set (the ticket, the ban set, the reservation owner, the
+// custom values the proxy relays). It is the serializer for a call to
+// another party's surface (grpcclient.ExternalDialOptions): the caller's
+// own values, never the principal of a call being served.
+func ClientOptions() []grpc.DialOption {
+	return append([]grpc.DialOption{ClientKeepalive()}, grpcclient.ExternalDialOptions()...)
 }

@@ -13,6 +13,7 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 	w17pb "github.com/wandering-compiler/sdk/go/pb/w17"
 
 	"github.com/wandering-compiler/plugins/payment/lib/backend"
@@ -199,7 +200,7 @@ func TestMetadataValue(t *testing.T) {
 	if metadataValue(context.Background(), "stripe-signature") != "" {
 		t.Error("no metadata → empty")
 	}
-	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs("Stripe-Signature", "first", "stripe-signature", "second"))
+	ctx := authority.FromWire(context.Background(), metadata.Pairs("Stripe-Signature", "first", "stripe-signature", "second"))
 	if got := metadataValue(ctx, "stripe-signature"); got != "first" {
 		t.Errorf("got %q, want the first value (keys are case-folded)", got)
 	}
@@ -369,7 +370,7 @@ func TestProviderFailure_PassesTheReasonCode(t *testing.T) {
 	if got := constraintCode(err); got != "INSUFFICIENT_FUNDS" {
 		t.Errorf("detail code = %q, want INSUFFICIENT_FUNDS", got)
 	}
-	if msg := status.Convert(err).Message(); msg != "PaymentService: the payment was declined" {
+	if msg := status.Convert(err).Message(); msg != "the payment was declined" {
 		t.Errorf("message = %q", msg)
 	}
 	// The person reads the translatable sentence, not the operator's copy.

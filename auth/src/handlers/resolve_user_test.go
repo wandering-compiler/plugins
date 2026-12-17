@@ -104,7 +104,7 @@ func TestResolveUser_TheOrganizationComesFromTheRequest(t *testing.T) {
 	m := &resolveUserMock{user: &pb.User{Id: "u1"}}
 	h := &AuthServiceHandler{Query: m, Lock: &acllock.Lock{Version: 1}}
 
-	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(principal.OrgScopeHeader, "forwarded", "x-request-id", "r1"))
+	ctx := testWire(context.Background(), metadata.Pairs(principal.OrgScopeHeader, "forwarded", "x-request-id", "r1"))
 	who, err := h.ResolveUser(ctx, &pb.ResolveUserReq{UserId: "u1", Headers: map[string]string{principal.OrgScopeHeader: "acme"}})
 	if err != nil {
 		t.Fatalf("ResolveUser: %v", err)
@@ -179,7 +179,7 @@ func withEnvelope(t *testing.T, who *pb.AuthResp) context.Context {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return metadata.NewIncomingContext(context.Background(), metadata.Pairs(userMetadataKey, base64.StdEncoding.EncodeToString(raw)))
+	return testWire(context.Background(), metadata.Pairs(userMetadataKey, base64.StdEncoding.EncodeToString(raw)))
 }
 
 // Under an organization's lock the ceiling re-reads the caller's grants in

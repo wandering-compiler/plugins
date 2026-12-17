@@ -237,7 +237,7 @@ func actingAs(t *testing.T, h *AuthServiceHandler, user, org string, locked bool
 	for k, v := range who.GetScopes() {
 		md.Set(principal.ScopeKey(k), v)
 	}
-	ctx := metadata.NewIncomingContext(context.Background(), md)
+	ctx := testWire(context.Background(), md)
 	if locked && who.GetScopes()["org_id"] != "" {
 		ctx = context.WithValue(ctx, orgLockKey{}, who.GetScopes()["org_id"])
 	}
@@ -396,7 +396,7 @@ func TestResolveUser_IgnoresThePrincipalTheRequestCarries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(
+	ctx := testWire(context.Background(), metadata.Pairs(
 		userMetadataKey, base64.StdEncoding.EncodeToString(forged),
 		principal.ScopeKey("org_id"), otherID,
 		principal.ScopeKey("user_id"), owner,

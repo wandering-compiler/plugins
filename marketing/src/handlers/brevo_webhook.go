@@ -11,11 +11,11 @@ import (
 	"time"
 
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/wandering-compiler/sdk/go/core/grpcerr"
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta"
 
 	"github.com/wandering-compiler/plugins/marketing/gen"
 	pb "github.com/wandering-compiler/plugins/marketing/gen/pb"
@@ -58,8 +58,7 @@ func (w *brevoWebhook) authentic(ctx context.Context) bool {
 	if w.token == "" {
 		return false
 	}
-	md, _ := metadata.FromIncomingContext(ctx)
-	got := md.Get(brevoWebhookTokenKey)
+	got := reqmeta.From(ctx).Header(brevoWebhookTokenKey)
 	return len(got) == 1 && subtle.ConstantTimeCompare([]byte(got[0]), []byte(w.token)) == 1
 }
 

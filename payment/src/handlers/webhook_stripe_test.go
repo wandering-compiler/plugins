@@ -16,6 +16,8 @@ import (
 	"github.com/wandering-compiler/plugins/payment/lib/backend"
 
 	pb "github.com/wandering-compiler/plugins/payment/gen/pb"
+
+	"github.com/wandering-compiler/sdk/go/lib/reqmeta/authority"
 )
 
 const testWebhookSecret = "whsec_test_secret"
@@ -34,7 +36,7 @@ func signStripe(payload []byte, secret string) string {
 
 func ctxWithSig(payload []byte) context.Context {
 	md := metadata.Pairs("stripe-signature", signStripe(payload, testWebhookSecret))
-	return metadata.NewIncomingContext(context.Background(), md)
+	return authority.FromWire(context.Background(), md)
 }
 
 func webhookHandler(m *fakeMutation) *PaymentServiceHandler {
@@ -188,7 +190,7 @@ func TestIngestStripe_BadSignature(t *testing.T) {
 	body := []byte(`{"id":"evt_3","type":"payment_intent.succeeded","data":{"object":{"id":"pi_1"}}}`)
 	// Sign with the WRONG secret.
 	md := metadata.Pairs("stripe-signature", signStripe(body, "whsec_attacker"))
-	ctx := metadata.NewIncomingContext(context.Background(), md)
+	ctx := authority.FromWire(context.Background(), md)
 
 	_, err := h.IngestStripe(ctx, &pb.IngestStripeReq{RawPayload: body})
 	if status.Code(err) != codes.Unauthenticated {

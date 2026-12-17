@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"slices"
 	"strconv"
@@ -10,7 +9,6 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protowire"
 
@@ -39,13 +37,8 @@ var errNoCaller = errors.New("grant: request carries no authenticated caller")
 // principal.UserID, which needs the project's AuthResp type — a plugin
 // compiles alone and cannot name it (the payment plugin reads it the same way).
 func callerID(ctx context.Context) (string, error) {
-	md, _ := metadata.FromIncomingContext(ctx)
-	vals := md.Get(callerMetadataKey)
-	if len(vals) != 1 || vals[0] == "" {
-		return "", status.Error(codes.Unauthenticated, errNoCaller.Error())
-	}
-	raw, err := base64.StdEncoding.DecodeString(vals[0])
-	if err != nil {
+	raw, present, err := principal.EnvelopeBytes(ctx)
+	if !present || err != nil {
 		return "", status.Error(codes.Unauthenticated, errNoCaller.Error())
 	}
 	id := userIDField(raw)
@@ -140,8 +133,7 @@ func (h *GrantServiceHandler) realmOnly(ctx context.Context, method string) (str
 		return "", err
 	}
 	if activeOrg(ctx) != "" && !h.heldRealmWide(ctx, method) {
-		return "", grpcerr.ForUser(ctx, codes.PermissionDenied, "GrantService."+method,
-			"grant: the platform decides this, realm-wide, not from inside an organization", CodeBackofficeOnly, MsgBackofficeOnly)
+		return "", grpcerr.User(ctx, codes.PermissionDenied, CodeBackofficeOnly, MsgBackofficeOnly, grpcerr.WithDev("grant: the platform decides this, realm-wide, not from inside an organization"))
 	}
 	if !lockGatesCall(ctx, h.Lock, pb.GrantService_ServiceDesc.ServiceName, method) {
 		return "", status.Error(codes.PermissionDenied, "grant: the backoffice's methods need the endpoint ACL — "+method+" is not in the lock")

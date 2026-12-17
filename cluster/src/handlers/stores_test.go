@@ -16,6 +16,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pb "github.com/wandering-compiler/plugins/cluster/gen/pb"
+	"github.com/wandering-compiler/plugins/cluster/lib/tunnel"
 )
 
 // tablesServer is the bundle's side of the four generated services, answered
@@ -166,16 +167,15 @@ func (s *tablesServer) UnbanWorkers(_ context.Context, in *pb.DecideWorkersReq) 
 func serveTables(t *testing.T, s *tablesServer) (RelayStore, WorkerStore) {
 	t.Helper()
 	lis := bufconn.Listen(1 << 20)
-	srv := grpc.NewServer()
+	srv := grpc.NewServer(tunnel.RecoverServerOptions()...)
 	pb.RegisterRelayQueryServer(srv, s)
 	pb.RegisterRelayMutationServer(srv, s)
 	pb.RegisterWorkerQueryServer(srv, s)
 	pb.RegisterWorkerMutationServer(srv, s)
 	go func() { _ = srv.Serve(lis) }()
 	t.Cleanup(srv.Stop)
-	cc, err := grpc.NewClient("passthrough:///tables",
-		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return lis.DialContext(ctx) }),
-		grpc.WithTransportCredentials(insecure.NewCredentials()))
+	cc, err := grpc.NewClient("passthrough:///tables", testDialOpts(grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return lis.DialContext(ctx) }),
+		grpc.WithTransportCredentials(insecure.NewCredentials()))...)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -92,7 +92,7 @@ func signInFor(selector, host string) context.Context {
 		md.Set(orgFromHeader, orgFromHost)
 		md.Set(hostHeader, host)
 	}
-	return metadata.NewIncomingContext(context.Background(), md)
+	return testWire(context.Background(), md)
 }
 
 func challenged(t *testing.T, h *AuthServiceHandler, ctx context.Context) bool {
@@ -292,7 +292,7 @@ func TestSetOrgTwoFactorPolicy(t *testing.T) {
 // gating the method: otherwise every member could switch the factor off.
 func TestSetMyOrgTwoFactorPolicy(t *testing.T) {
 	m, h := policyFixture()
-	inAcme := metadata.NewIncomingContext(context.Background(), metadata.Pairs(
+	inAcme := testWire(context.Background(), metadata.Pairs(
 		scopeUserIDKey, "admin", "x-w17-scope-org_id", "org-acme", "x-w17-scope-org_slug", "acme"))
 	req := &pb.SetMyOrgTwoFactorPolicyReq{Org: "acme", Policy: policyDisabled}
 

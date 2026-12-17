@@ -26,6 +26,7 @@ import (
 	"github.com/wandering-compiler/plugins/cluster/lib/relaycore"
 	"github.com/wandering-compiler/plugins/cluster/lib/relaydial"
 	"github.com/wandering-compiler/plugins/cluster/lib/relayserver"
+	"github.com/wandering-compiler/plugins/cluster/lib/tunnel"
 	"github.com/wandering-compiler/plugins/cluster/lib/workeradmit"
 )
 
@@ -185,7 +186,7 @@ func serveManagedRelay(t *testing.T, controlPlaneFP string) *managedRelay {
 		},
 		VerifyConnection: relaydial.PinnedConnectionVerifier("control plane", controlPlaneFP),
 	})))
-	srv := grpc.NewServer(opts...)
+	srv := grpc.NewServer(append(tunnel.RecoverServerOptions(), opts...)...)
 	pb.RegisterClusterServiceServer(srv, &relayserver.Server{
 		Pool: pool, Workers: workers, Codes: codes,
 		ProxyAddress: "relay.example.com:9000", ProxyFingerprint: relayID.Fingerprint,

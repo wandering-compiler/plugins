@@ -16,6 +16,7 @@ import (
 
 	pb "github.com/wandering-compiler/plugins/cluster/gen/pb"
 	"github.com/wandering-compiler/plugins/cluster/lib/refusal"
+	"github.com/wandering-compiler/plugins/cluster/lib/tunnel"
 )
 
 // fakeRelay is a relay: it speaks the same ClusterService the project does,
@@ -68,16 +69,15 @@ func (f *fakeRelay) ScheduleTask(req *pb.ScheduleTaskReq, srv grpc.ServerStreami
 func serve(t *testing.T, f *fakeRelay) func() (*grpc.ClientConn, error) {
 	t.Helper()
 	lis := bufconn.Listen(1 << 20)
-	srv := grpc.NewServer()
+	srv := grpc.NewServer(tunnel.RecoverServerOptions()...)
 	pb.RegisterClusterServiceServer(srv, f)
 	go func() { _ = srv.Serve(lis) }()
 	t.Cleanup(srv.Stop)
 	return func() (*grpc.ClientConn, error) {
-		return grpc.NewClient("passthrough:///bufnet",
-			grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
-				return lis.DialContext(ctx)
-			}),
-			grpc.WithTransportCredentials(insecure.NewCredentials()))
+		return grpc.NewClient("passthrough:///bufnet", testDialOpts(grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
+			return lis.DialContext(ctx)
+		}),
+			grpc.WithTransportCredentials(insecure.NewCredentials()))...)
 	}
 }
 

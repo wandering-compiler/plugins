@@ -12,7 +12,7 @@ import (
 // privateCallerCtx is a request the identity's private gateway admitted for
 // domain: the gateway writes the calling domain into the metadata.
 func privateCallerCtx(domain string) context.Context {
-	return metadata.NewIncomingContext(context.Background(), metadata.Pairs(callerDomainKey, domain))
+	return testWire(context.Background(), metadata.Pairs(callerDomainKey, domain))
 }
 
 // A product is answered only through the identity's private surface, and only

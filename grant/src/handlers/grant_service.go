@@ -105,8 +105,7 @@ func beforeAnyWrite(err error) error {
 // invalid refuses one field of a proposed envelope: the operator's copy names
 // the field and the rule, the person gets msgid.
 func invalid(ctx context.Context, field, why, msgid string) error {
-	return grpcerr.ForUser(ctx, codes.InvalidArgument, "GrantService.ProposeEnvelope",
-		fmt.Sprintf("grant: %s: %s", field, why), CodeEnvelopeFieldInvalid, msgid)
+	return grpcerr.User(ctx, codes.InvalidArgument, CodeEnvelopeFieldInvalid, msgid, grpcerr.WithDev(fmt.Sprintf("grant: %s: %s", field, why)))
 }
 
 // ProposeEnvelope writes a new proposed version for the organization the
@@ -129,9 +128,7 @@ func (h *GrantServiceHandler) ProposeEnvelope(ctx context.Context, req *pb.Propo
 	// is deleted), without bound. Read, then written: two proposals racing
 	// for one organization can both land (SPEC.md, Gaps).
 	if _, err := h.Query.GetPendingEnvelope(ctx, &pb.GetPendingEnvelopeReq{OrgId: orgID}); err == nil {
-		return nil, grpcerr.ForUser(ctx, codes.FailedPrecondition, "GrantService.ProposeEnvelope",
-			"grant: a proposal of this organization is already waiting for a decision; propose again once it is decided",
-			CodeProposalPending, MsgProposalPending)
+		return nil, grpcerr.User(ctx, codes.FailedPrecondition, CodeProposalPending, MsgProposalPending, grpcerr.WithDev("grant: a proposal of this organization is already waiting for a decision; propose again once it is decided"))
 	} else if status.Code(err) != codes.NotFound {
 		return nil, beforeAnyWrite(err)
 	}
@@ -185,9 +182,7 @@ func (h *GrantServiceHandler) ApproveEnvelope(ctx context.Context, req *pb.Appro
 	resp, err := h.Mutation.ApproveEnvelopeRow(ctx, &pb.ApproveEnvelopeRowReq{Id: req.GetId(), DecidedBy: caller})
 	if isUniqueConflict(err) {
 		// Another version of the organization was approved at the same moment.
-		return nil, grpcerr.ForUser(ctx, codes.Aborted, "GrantService.ApproveEnvelope",
-			"grant: another version of this organization's envelope was approved at the same time — reload and decide again",
-			CodeApprovedConcurrently, MsgApprovedConcurrently)
+		return nil, grpcerr.User(ctx, codes.Aborted, CodeApprovedConcurrently, MsgApprovedConcurrently, grpcerr.WithDev("grant: another version of this organization's envelope was approved at the same time — reload and decide again"))
 	}
 	if err != nil {
 		return nil, err

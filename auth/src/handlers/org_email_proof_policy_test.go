@@ -203,7 +203,7 @@ func TestSetOrgEmailProof(t *testing.T) {
 // gating the method: otherwise every member could lower the floor.
 func TestSetMyOrgEmailProof(t *testing.T) {
 	m, h := floorPolicyFixture()
-	inAcme := metadata.NewIncomingContext(context.Background(), metadata.Pairs(
+	inAcme := testWire(context.Background(), metadata.Pairs(
 		scopeUserIDKey, "admin", "x-w17-scope-org_id", "org-acme", "x-w17-scope-org_slug", "acme"))
 	req := &pb.SetMyOrgEmailProofReq{Org: "acme", Floor: emailProofNone}
 

@@ -64,7 +64,7 @@ func Dial(cfg Config, target, want string) (*grpc.ClientConn, error) {
 	}
 	// Keepalive like every other hop (tunnel.ClientKeepalive); the relay's
 	// management server accepts these pings.
-	return grpc.NewClient(target, tunnel.ClientKeepalive(), grpc.WithTransportCredentials(credentials.NewTLS(tlsCfg)))
+	return grpc.NewClient(target, append(tunnel.ClientOptions(), grpc.WithTransportCredentials(credentials.NewTLS(tlsCfg)))...)
 }
 
 // ClientTLS is the TLS configuration Dial uses for one relay: the client

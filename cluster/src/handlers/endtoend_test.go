@@ -13,6 +13,7 @@ import (
 	pb "github.com/wandering-compiler/plugins/cluster/gen/pb"
 	"github.com/wandering-compiler/plugins/cluster/lib/relaycore"
 	"github.com/wandering-compiler/plugins/cluster/lib/relayserver"
+	"github.com/wandering-compiler/plugins/cluster/lib/tunnel"
 )
 
 // serveRelay stands a REAL relay up — relayserver over relaycore — and returns
@@ -44,16 +45,15 @@ func serveOn(t *testing.T, impl pb.ClusterServiceServer) (*grpc.Server, Dialer) 
 func serveWithOptions(t *testing.T, impl pb.ClusterServiceServer, opts ...grpc.ServerOption) (*grpc.Server, Dialer) {
 	t.Helper()
 	lis := bufconn.Listen(1 << 20)
-	srv := grpc.NewServer(opts...)
+	srv := grpc.NewServer(append(tunnel.RecoverServerOptions(), opts...)...)
 	pb.RegisterClusterServiceServer(srv, impl)
 	go func() { _ = srv.Serve(lis) }()
 	t.Cleanup(srv.Stop)
 	return srv, func(string, string) (*grpc.ClientConn, error) {
-		return grpc.NewClient("passthrough:///bufnet",
-			grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
-				return lis.DialContext(ctx)
-			}),
-			grpc.WithTransportCredentials(insecure.NewCredentials()))
+		return grpc.NewClient("passthrough:///bufnet", testDialOpts(grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
+			return lis.DialContext(ctx)
+		}),
+			grpc.WithTransportCredentials(insecure.NewCredentials()))...)
 	}
 }
 

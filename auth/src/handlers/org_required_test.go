@@ -160,7 +160,7 @@ func TestAnswerProductRoles_SaysWhatAnUnnamedOrganizationSetAside(t *testing.T) 
 // is never marked unnamed whichever channel carried it.
 func TestResolveOrgScope_SelectorInHeadersIsNamed(t *testing.T) {
 	h := twoOrgHandler()
-	ctx := memoCtx(metadata.NewIncomingContext(context.Background(), metadata.MD{}))
+	ctx := memoCtx(testWire(context.Background(), metadata.MD{}))
 	if err := resolveOrgScope(ctx, h, "multi", map[string]string{orgScopeMetadataKey: "a"}, map[string]string{}, map[string]string{}); err != nil {
 		t.Fatal(err)
 	}

@@ -21,7 +21,7 @@ func sessionCallerCtx(uid, sessionTokenID string) context.Context {
 	if err != nil {
 		panic(err)
 	}
-	return metadata.NewIncomingContext(context.Background(), metadata.Pairs(
+	return testWire(context.Background(), metadata.Pairs(
 		scopeUserIDKey, uid,
 		userMetadataKey, base64.StdEncoding.EncodeToString(raw)))
 }
@@ -155,7 +155,7 @@ func actedForCallerCtx(uid string) context.Context {
 	if err != nil {
 		panic(err)
 	}
-	return metadata.NewIncomingContext(context.Background(), metadata.Pairs(
+	return testWire(context.Background(), metadata.Pairs(
 		scopeUserIDKey, uid,
 		userMetadataKey, base64.StdEncoding.EncodeToString(raw)))
 }
