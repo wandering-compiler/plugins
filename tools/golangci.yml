@@ -66,6 +66,22 @@ linters:
               desc: "code generated for w17 0.3 links no OpenTelemetry"
             - pkg: "github.com/prometheus/client_golang"
               desc: "code generated for w17 0.3 links no Prometheus client; metrics go through lib/metrics"
+        # The OTLP wire messages (go.opentelemetry.io/proto) are the telemetry
+        # plugin's alone. It is the one exporter that speaks OTLP: it encodes
+        # the protocol's messages and POSTs them with net/http — messages only,
+        # no OpenTelemetry SDK (the otel-free rule above holds for it too), so
+        # it installs no global tracer, meter, propagator or HTTP/gRPC hook in
+        # the binary it is composed into. Any other plugin that wants spans or
+        # metrics out records them (lib/sysevents, lib/metrics) and leaves the
+        # export to it.
+        otlp-only-in-telemetry:
+          list-mode: lax
+          files:
+            - "$all"
+            - "!**/telemetry/src/**"
+          deny:
+            - pkg: "go.opentelemetry.io/proto"
+              desc: "only the telemetry plugin speaks OTLP; record through lib/sysevents / lib/metrics and let its exporter send it"
     gocritic:
       disabled-checks:
         - ifElseChain      # a long if-else is often clearer than a switch — opinionated style
