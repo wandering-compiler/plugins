@@ -3,7 +3,7 @@ module github.com/wandering-compiler/plugins/marketing
 go 1.27.0
 
 require (
-	github.com/wandering-compiler/sdk/go v0.3.0-rc.3.0.20261218130841-9a6326f0dc9f
+	github.com/wandering-compiler/sdk/go v0.3.0-rc.3.0.20261218150139-e174528abbbe
 	google.golang.org/grpc v1.83.2
 	google.golang.org/protobuf v1.36.12
 )
