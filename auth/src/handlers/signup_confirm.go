@@ -386,7 +386,8 @@ func (h *AuthServiceHandler) confirmSignUpTx(txCtx context.Context, pendingID, i
 	// The confirming request is the mint, so its public-computer choice
 	// decides the session, not the parked registration's.
 	public := attempt.publicComputer
-	token, err := h.issueBoundToken(txCtx, userID, dev, h.sessionExpiry(public), sessionGrant{public: public})
+	expiresAt := h.sessionExpiry(public)
+	token, err := h.issueBoundToken(txCtx, userID, dev, expiresAt, sessionGrant{public: public})
 	if err != nil {
 		return nil, err
 	}
@@ -397,6 +398,7 @@ func (h *AuthServiceHandler) confirmSignUpTx(txCtx context.Context, pendingID, i
 		UserId:         userID,
 		Token:          token,
 		PublicComputer: public,
+		ExpiresAt:      expiresAt,
 	}, nil
 }
 

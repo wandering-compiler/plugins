@@ -147,7 +147,7 @@ func (h *AuthServiceHandler) SignIn(ctx context.Context, req *pb.SignInReq) (_ *
 	if trusted {
 		trustCutoff = dev.trustCutoff
 	}
-	token, err := issueSession(ctx, h, attempt, user.GetId(), dev, trustCutoff)
+	token, expiresAt, err := issueSession(ctx, h, attempt, user.GetId(), dev, trustCutoff)
 	if err != nil {
 		return nil, Unauthenticated(err)
 	}
@@ -155,5 +155,6 @@ func (h *AuthServiceHandler) SignIn(ctx context.Context, req *pb.SignInReq) (_ *
 		UserId:         user.GetId(),
 		Token:          token,
 		PublicComputer: attempt.publicComputer,
+		ExpiresAt:      expiresAt,
 	}, nil
 }

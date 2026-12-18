@@ -244,6 +244,12 @@ message SignInResp {
   // VerifyMfa and that authenticator's first code; VerifyMfa then answers the
   // recovery codes too.
   bool enrolment_required = 7 [(w17.contrib.plugin_feature_field) = "two_factor_enrolment"];
+
+  // expires_at — when the issued session ends (session_token_ttl_seconds, or
+  // public_session_ttl_seconds for a public computer), on a response that
+  // carries a token; unset otherwise. A web session's cookie lives exactly
+  // this long: the gateway takes its Max-Age from it.
+  google.protobuf.Timestamp expires_at = 8 [(w17.field) = { type: DATETIME }];
 }
 
 // SignUpReq / SignUpResp — canonical register-and-issue-token
@@ -306,6 +312,9 @@ message SignUpResp {
   string pending_id            = 4 [(w17.contrib.plugin_feature_field) = "sign_up_confirmation"];
   // Echoes the request's public_computer when a session was issued.
   bool   public_computer       = 5;
+  // When the issued session ends (as SignInResp.expires_at); unset when no
+  // session was issued (sign_up_confirmation).
+  google.protobuf.Timestamp expires_at = 6 [(w17.field) = { type: DATETIME }];
 }
 
 // ConfirmSignUp — the second step of a `sign_up_confirmation` registration:
@@ -334,6 +343,8 @@ message ConfirmSignUpResp {
   string user_id = 1 [(w17.field) = { type: UUID }];
   string token   = 2 [(w17.field) = { blank: true, sensitive: true }];
   bool   public_computer = 3;
+  // When the issued session ends (as SignInResp.expires_at).
+  google.protobuf.Timestamp expires_at = 4 [(w17.field) = { type: DATETIME }];
 }
 
 // WhoAmIReq / WhoAmIResp — current-principal probe. The FE calls
@@ -706,6 +717,8 @@ message OAuthExchangeResp {
   reserved 3;
   reserved "device_trust_token";
   bool   public_computer = 4;
+  // When the issued session ends (as SignInResp.expires_at).
+  google.protobuf.Timestamp expires_at = 5 [(w17.field) = { type: DATETIME }];
 }
 
 // ── two_factor: enrollment + challenge verification surface ──
@@ -819,6 +832,8 @@ message VerifyMfaResp {
   // only: the code confirmed the authenticator set up on it, and these are its
   // ten one-time recovery codes, shown ONCE (as ConfirmTotpResp's).
   repeated string recovery_codes = 5 [(w17.field) = { sensitive: true }, (w17.contrib.plugin_feature_field) = "two_factor_enrolment"];
+  // When the issued session ends (as SignInResp.expires_at).
+  google.protobuf.Timestamp expires_at = 6 [(w17.field) = { type: DATETIME }];
 }
 
 // ── devices: device/session management business surface ─────

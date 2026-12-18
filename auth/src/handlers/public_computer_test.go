@@ -72,6 +72,11 @@ func TestSignIn_PublicComputer_NoTrustAndTheShortLifetime(t *testing.T) {
 		if !within(issued.GetExpiresAt(), wantTTL) {
 			t.Errorf("public=%v: the session expires in %v, want %v", public, time.Until(issued.GetExpiresAt().AsTime()), wantTTL)
 		}
+		// The response answers the stored expiry: a web session's cookie
+		// lives exactly that long.
+		if !resp.GetExpiresAt().AsTime().Equal(issued.GetExpiresAt().AsTime()) {
+			t.Errorf("public=%v: the response says expires_at %v, the session %v", public, resp.GetExpiresAt(), issued.GetExpiresAt())
+		}
 		if len(log.rows) != 1 || log.rows[0].GetPublicComputer() != public {
 			t.Errorf("public=%v: history %v", public, log.rows)
 		}
@@ -133,6 +138,9 @@ func TestVerifyMfa_PublicComputerComesFromTheChallenge(t *testing.T) {
 		if !within(m.issuedReq.GetExpiresAt(), wantTTL) {
 			t.Errorf("public=%v: expires in %v, want %v", public, time.Until(m.issuedReq.GetExpiresAt().AsTime()), wantTTL)
 		}
+		if !resp.GetExpiresAt().AsTime().Equal(m.issuedReq.GetExpiresAt().AsTime()) {
+			t.Errorf("public=%v: the response says expires_at %v, the session %v", public, resp.GetExpiresAt(), m.issuedReq.GetExpiresAt())
+		}
 		if n := len(log.rows); n == 0 || log.rows[n-1].GetPublicComputer() != public {
 			t.Errorf("public=%v: history %v", public, log.rows)
 		}
@@ -158,6 +166,9 @@ func TestOAuthExchange_PublicComputer(t *testing.T) {
 	if !within(m.issuedReq.GetExpiresAt(), 10*time.Minute) {
 		t.Errorf("expires in %v, want the public lifetime", time.Until(m.issuedReq.GetExpiresAt().AsTime()))
 	}
+	if !ex.GetExpiresAt().AsTime().Equal(m.issuedReq.GetExpiresAt().AsTime()) {
+		t.Errorf("the response says expires_at %v, the session %v", ex.GetExpiresAt(), m.issuedReq.GetExpiresAt())
+	}
 	if m.trustedDevice {
 		t.Error("the OAuth exchange trusted the device")
 	}
@@ -176,6 +187,9 @@ func TestSignUpAndConfirm_PublicComputer(t *testing.T) {
 	if !resp.GetPublicComputer() || !s.issued[0].GetPublicComputer() || !within(s.issued[0].GetExpiresAt(), 15*time.Minute) {
 		t.Errorf("SignUp: response %v, session %+v", resp.GetPublicComputer(), s.issued[0])
 	}
+	if !resp.GetExpiresAt().AsTime().Equal(s.issued[0].GetExpiresAt().AsTime()) {
+		t.Errorf("SignUp: the response says expires_at %v, the session %v", resp.GetExpiresAt(), s.issued[0].GetExpiresAt())
+	}
 
 	ch, cs := confirmHandler(t)
 	ch.PublicSessionTTLSeconds = 900
@@ -189,6 +203,13 @@ func TestSignUpAndConfirm_PublicComputer(t *testing.T) {
 	}
 	if !done.GetPublicComputer() || !cs.issued[0].GetPublicComputer() || !within(cs.issued[0].GetExpiresAt(), 15*time.Minute) {
 		t.Errorf("ConfirmSignUp: response %v, session %+v", done.GetPublicComputer(), cs.issued[0])
+	}
+	if !done.GetExpiresAt().AsTime().Equal(cs.issued[0].GetExpiresAt().AsTime()) {
+		t.Errorf("ConfirmSignUp: the response says expires_at %v, the session %v", done.GetExpiresAt(), cs.issued[0].GetExpiresAt())
+	}
+	// The parked registration issued no session, so it says no expiry.
+	if parked.GetExpiresAt() != nil {
+		t.Errorf("SignUp under confirmation answered expires_at %v without a session", parked.GetExpiresAt())
 	}
 }
 

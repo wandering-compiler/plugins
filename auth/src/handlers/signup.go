@@ -185,7 +185,8 @@ func (h *AuthServiceHandler) signUpTx(txCtx context.Context, req *pb.SignUpReq, 
 		return nil, err
 	}
 	public := attempt.publicComputer
-	token, err := h.issueBoundToken(txCtx, userID, dev, h.sessionExpiry(public), sessionGrant{public: public})
+	expiresAt := h.sessionExpiry(public)
+	token, err := h.issueBoundToken(txCtx, userID, dev, expiresAt, sessionGrant{public: public})
 	if err != nil {
 		return nil, err
 	}
@@ -196,5 +197,6 @@ func (h *AuthServiceHandler) signUpTx(txCtx context.Context, req *pb.SignUpReq, 
 		UserId:         userID,
 		Token:          token,
 		PublicComputer: public,
+		ExpiresAt:      expiresAt,
 	}, nil
 }
