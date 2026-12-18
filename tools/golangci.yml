@@ -8,9 +8,12 @@ version: "2"
 
 run:
   tests: true
-  # Path rules below are relative to the module being linted (its go.mod), not
-  # to this file, so one rule reads the same from every module.
-  relative-path-mode: gomod
+  # Paths are relative to the repository root (the git checkout), so one rule
+  # reads the same from every module, and ${base-path} anchors a glob at the
+  # root: `${base-path}/telemetry/src/**` is the telemetry plugin's module and
+  # nothing else (a `**/telemetry/src/**` would match a directory of that name
+  # in any plugin). The path rules under issues are unanchored on purpose.
+  relative-path-mode: gitroot
 
 # Show every finding. The defaults (max-same-issues: 3, max-issues-per-linter:
 # 50) truncate silently, which hides the true count and makes a cleanup look
@@ -78,7 +81,7 @@ linters:
           list-mode: lax
           files:
             - "$all"
-            - "!**/telemetry/src/**"
+            - "!${base-path}/telemetry/src/**"
           deny:
             - pkg: "go.opentelemetry.io/proto"
               desc: "only the telemetry plugin speaks OTLP; record through lib/sysevents / lib/metrics and let its exporter send it"
