@@ -49,8 +49,8 @@ github.com/stretchr/testify v1.3.0/go.mod h1:M5WIy9Dh21IEIfnGCwXGc5bZfKNJtfHm1UV
 github.com/stretchr/testify v1.7.0/go.mod h1:6Fq8oRcR53rry900zMqJjRRixrwX3KX962/h/Wwjteg=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
-github.com/wandering-compiler/sdk/go v0.3.0-rc.3.0.20261218021318-f97597efe952 h1:MbfilZB4SCE4fPkegKF/zMnKGyCiwfv8VnbAtAWHPms=
-github.com/wandering-compiler/sdk/go v0.3.0-rc.3.0.20261218021318-f97597efe952/go.mod h1:LVIgXN6eD1wwlZSwxE3ec5SMuApBP/PV010HYujpYH0=
+github.com/wandering-compiler/sdk/go v0.3.0-rc.3.0.20261218054258-141b58cb820a h1:KaMgweCVR6AO6Ns1TERf3GlgPwHyXtCkb++Hn/kW9H8=
+github.com/wandering-compiler/sdk/go v0.3.0-rc.3.0.20261218054258-141b58cb820a/go.mod h1:LVIgXN6eD1wwlZSwxE3ec5SMuApBP/PV010HYujpYH0=
 go.opentelemetry.io/auto/sdk v1.2.1 h1:jXsnJ4Lmnqd11kwkBV2LgLoFMZKizbCi5fNZ/ipaZ64=
 go.opentelemetry.io/auto/sdk v1.2.1/go.mod h1:KRTj+aOaElaLi+wW1kO/DZRXwkF4C5xPbEe3ZiIhN7Y=
 go.opentelemetry.io/otel v1.47.0 h1:j7ALJ/zgkS7Z6aeJW09p8VC9804bC+PpeTfCD4XPnOM=

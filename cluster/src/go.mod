@@ -3,7 +3,7 @@ module github.com/wandering-compiler/plugins/cluster
 go 1.27.0
 
 require (
-	github.com/wandering-compiler/sdk/go v0.3.0-rc.3.0.20261218021318-f97597efe952
+	github.com/wandering-compiler/sdk/go v0.3.0-rc.3.0.20261218054258-141b58cb820a
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260928230214-8a89bd6388cc
 	google.golang.org/grpc v1.83.2
 	google.golang.org/protobuf v1.36.12
