@@ -30,8 +30,10 @@ gap, not a promise. The handler tests run against a fake Brevo and in-memory
   `SetContactUnsubscribed`, `EraseContact`, `ClaimReconciliation`,
   `TakeOverReconciliation`, `RenewReconciliation`, `FinishReconciliation`,
   `EnsureContact`, `SetContactSentBlacklisted`;
-  the system-events exporter `brevo` (plugin.yaml `exporters`: the marketing
-  calls, the caller's metadata, no bodies, slow pressure); subscriptions to auth's
+  the system-events exporter `brevo` with `system_events` (plugin.yaml
+  `exporters`: the marketing calls, the caller's metadata, no bodies, slow
+  pressure), else the request consumer `brevo` (plugin.yaml
+  `request_consumers`, deprecated); subscriptions to auth's
   `UserCreated`, `UserUpdated`, `UserDeleted`, `MarketingConsentChanged` (the
   last three optional).
 

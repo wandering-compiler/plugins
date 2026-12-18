@@ -13,24 +13,10 @@ import (
 	"github.com/wandering-compiler/sdk/go/lib/eventlog"
 	"github.com/wandering-compiler/sdk/go/lib/sysevents/exporter"
 	"github.com/wandering-compiler/sdk/go/lib/sysevents/subscriber"
-	w17pb "github.com/wandering-compiler/sdk/go/pb/w17"
 	syseventspb "github.com/wandering-compiler/sdk/go/pb/w17/sysevents"
 
 	pb "github.com/wandering-compiler/plugins/marketing/gen/pb"
 )
-
-// ConsumeMarketing is the plugin's consumer as it was before it became an
-// exporter (eventlog.MarketingConsumer): the batch's metas, handed to the
-// same logic. The tests written against the request stream's batches call
-// it, and TestExporter_SameBrevoCallsAsTheRequestConsumer runs it through
-// the eventlog adapter as the oracle the exporter is held to.
-func (t *brevoTool) ConsumeMarketing(ctx context.Context, batch *eventlog.ConsumedBatch) error {
-	metas := make([]*w17pb.RequestEventMeta, 0, len(batch.Records))
-	for _, rec := range batch.Records {
-		metas = append(metas, rec.Meta)
-	}
-	return t.consumeRecords(ctx, metas)
-}
 
 // The auth response's field numbers the fixture's x-w17-user carries.
 var testAuth = exporter.AuthFields{Scopes: 5, MarketingConsent: 9, MembershipKind: 7}
@@ -167,7 +153,7 @@ func TestExporter_SameBrevoCallsAsTheRequestConsumer(t *testing.T) {
 			})
 			after := run(func(ctx context.Context, tl *brevoTool, b *subscriber.Batch) error {
 				var s exporter.Set
-				if err := s.Add("marketing-brevo", tl); err != nil {
+				if err := s.Add("marketing-brevo", &brevoExporter{t: tl}); err != nil {
 					return err
 				}
 				st, err := s.Start(ctx, exporter.Host{Domain: "app", Auth: testAuth})
@@ -192,13 +178,13 @@ func TestExporter_SameBrevoCallsAsTheRequestConsumer(t *testing.T) {
 // The declaration: the marketing calls with the caller's metadata, no bodies,
 // slow (a record is never dropped), narrowed by sources.
 func TestExporter_Declaration(t *testing.T) {
-	d := (&brevoTool{sources: "rest,mcp"}).Declare()
+	d := (&brevoExporter{t: &brevoTool{sources: "rest,mcp"}}).Declare()
 	if d.Pressure != exporter.Slow || !d.Metadata || d.Bodies || d.Sources != "rest,mcp" ||
 		len(d.Purposes) != 1 || d.Purposes[0] != exporter.PurposeMarketing {
 		t.Errorf("declaration %+v", d)
 	}
 	var s exporter.Set
-	if err := s.Add("marketing-brevo", &brevoTool{}); err != nil {
+	if err := s.Add("marketing-brevo", &brevoExporter{t: &brevoTool{}}); err != nil {
 		t.Fatal(err)
 	}
 	st, err := s.Start(context.Background(), exporter.Host{Domain: "app"})
@@ -208,7 +194,7 @@ func TestExporter_Declaration(t *testing.T) {
 	if r := st.Consumers[0]; r.Omits != subscriber.Bodies || r.Strategy != subscriber.Slow {
 		t.Errorf("registered %+v", r)
 	}
-	if err := (&brevoTool{sources: "+"}).Start(context.Background(), exporter.Host{Domain: "app"}); err == nil {
+	if err := (&brevoExporter{t: &brevoTool{sources: "+"}}).Start(context.Background(), exporter.Host{Domain: "app"}); err == nil {
 		t.Error("sources that do not parse started")
 	}
 }

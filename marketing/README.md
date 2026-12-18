@@ -1,7 +1,10 @@
 # marketing plugin
 
-The domain's system events into a marketing tool (the plugin is an exporter
-of them, plugin.yaml `exporters`: w17 0.3 codegen, platform 1.23). Every
+The domain's recorded requests into a marketing tool — with feature
+`system_events` as an exporter of the domain's system events (plugin.yaml
+`exporters`: w17 0.3 codegen, platform 1.23, an SDK with
+`lib/sysevents/exporter`), otherwise as the deprecated request consumer every
+project generation runs; Brevo receives the same either way. Every
 signed-in request of a surface that records marketing
 (`request_events: { marketing: true }`)
 reaches the user's contact in the tool — as an event, as a date attribute, or

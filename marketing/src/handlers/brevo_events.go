@@ -12,11 +12,24 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/wandering-compiler/sdk/go/lib/eventlog"
 	w17pb "github.com/wandering-compiler/sdk/go/pb/w17"
 
 	pb "github.com/wandering-compiler/plugins/marketing/gen/pb"
 	"github.com/wandering-compiler/plugins/marketing/lib/brevo"
 )
+
+// ConsumeMarketing is the deprecated request consumer
+// (eventlog.MarketingConsumer), the path without system_events — on a
+// project generated before w17 0.3 the only one: the batch's records, handed
+// to consumeRecords.
+func (t *brevoTool) ConsumeMarketing(ctx context.Context, batch *eventlog.ConsumedBatch) error {
+	metas := make([]*w17pb.RequestEventMeta, 0, len(batch.Records))
+	for _, rec := range batch.Records {
+		metas = append(metas, rec.Meta)
+	}
+	return t.consumeRecords(ctx, metas)
+}
 
 // consumeRecords sends one subject's marketing records of a batch to Brevo
 // (Export hands it each group of the request view, in order): as date

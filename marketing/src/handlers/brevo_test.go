@@ -667,7 +667,10 @@ func TestNewSelection_InnerCalls(t *testing.T) {
 	if got := plain.gatewayRecords(recs); len(got) != 2 {
 		t.Errorf("without sources every record stays: %v", got)
 	}
-	if (&brevoTool{sources: "rest+storage"}).Declare().Sources != "rest+storage" {
+	if (&brevoTool{sources: "rest+storage"}).SystemEventSources() != "rest+storage" {
+		t.Error("SystemEventSources")
+	}
+	if (&brevoExporter{t: &brevoTool{sources: "rest+storage"}}).Declare().Sources != "rest+storage" {
 		t.Error("Declare().Sources")
 	}
 }
