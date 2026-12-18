@@ -29,12 +29,19 @@ no table and serves no method; it has no feature.
 | `telemetry/prometheus` | `/metrics` MUST render every series held in the Prometheus text format: counters and histograms summed over a service's instances, gauges per instance, the derived durations per service. | Behaviour | `TestMetrics_MergeAndPrometheusGolden`, `TestRegister` |
 | `telemetry/metrics-exact` | The derived durations MUST count every call event received, by its weight, whatever sampling decides. | Behaviour | `TestMetrics_DerivedDurationsCountTheWeight`, `TestSampling_MetricsCountEveryCall` |
 | `telemetry/sampling-off-below-threshold` | Below `sample_threshold` per gateway instance every span MUST be exported, none held. | Behaviour | `TestSampling_BelowTheThresholdEverythingIsKeptAtOnce` |
-| `telemetry/sampling-whole-trace` | Above it a trace MUST be decided once, by its root, with OpenTelemetry's consistent probability rule on the trace id and p = threshold / rate (or `sample_ratio`), exported whole or not at all, about the threshold's rate of traces kept; a kept span of a trace sampled with p < 1 MUST carry `ot=th:<T>`. | Behaviour | `TestThreshold`, `TestSampling_AboveTheThresholdKeepsAboutTheThresholdWholeTraces`, `TestSampling_FixedRatio` |
-| `telemetry/sampling-keeps-failures` | A trace with a server error, a failed outbound call or a call of at least `slow_threshold` MUST be exported whole; such a span arriving after its trace was dropped MUST be exported alone. | Behaviour | `TestSampling_ErrorsAndSlowCallsKeepTheTrace` |
-| `telemetry/sampling-no-root` | A trace whose root does not arrive within `hold` MUST be decided by the same rule with the lowest p among the instances seen recently; a full hold buffer MUST decide its oldest trace; the drain MUST decide every held trace. | Failure & configuration | `TestSampling_NoRootIsDecidedAfterTheHold` |
+| `telemetry/sampling-whole-trace` | Above it a trace MUST be decided once, by its root, with OpenTelemetry's consistent probability rule on the trace id and p = threshold / rate (or `sample_ratio`), exported whole or not at all, about the threshold's rate of traces kept; a span of a trace its probability alone kept with p < 1 MUST carry `ot=th:<T>`, and no span kept whatever p says (a forced trace, a late error or slow call) MAY carry it, so the spans' 1/p weights estimate the true number of calls. | Behaviour | `TestThreshold`, `TestSampling_AboveTheThresholdKeepsAboutTheThresholdWholeTraces`, `TestSampling_FixedRatio`, `TestSampling_SpanWeightsEstimateTheCalls` |
+| `telemetry/sampling-keeps-failures` | A trace with a server error, a failed outbound call or a call of at least `slow_threshold` arriving before or with its root MUST be exported whole; such a span arriving after its trace was dropped MUST be exported alone. | Behaviour | `TestSampling_ErrorsAndSlowCallsKeepTheTrace` |
+| `telemetry/sampling-no-root` | A trace whose root does not arrive within `hold` MUST be decided by the same rule with the lowest p among the instances seen recently; a full hold buffer MUST decide its oldest trace (by first held, in constant time); the drain MUST decide every held trace. | Failure & configuration | `TestSampling_NoRootIsDecidedAfterTheHold`, `TestSampling_HoldEvictsInFirstSeenOrder` |
 | `telemetry/settings` | The plugin's settings MUST be laid over the standard OTLP environment and `W17_OTEL_ENDPOINT` (which alone MUST keep exporting); a setting that does not parse MUST refuse the boot. | Failure & configuration | `TestOptionsOf`, `TestOptionsFromEnv`, `TestRegister` |
 
 ## Known limits
+
+- A decision is remembered for the last 65536 traces. An event of a trace
+  arriving after its decision was forgotten is decided afresh by the same
+  rule on the trace id, with the probability of that moment: it agrees with
+  the first decision when the probability is the same; a lower one can only
+  miss a span of a kept trace, a higher one only export a span of a dropped
+  trace alone.
 
 - With several subscriber replicas, a trace whose events reach different
   replicas is whole only while the replicas' probabilities agree; a forced

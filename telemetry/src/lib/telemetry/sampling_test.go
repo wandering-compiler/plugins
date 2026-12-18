@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"math/rand/v2"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -304,5 +305,139 @@ func TestSampling_MetricsCountEveryCall(t *testing.T) {
 	}
 	if h := findDerived(c, "rpc.server.call.duration"); h == nil || h.GetHistogram().GetCount() != 1 {
 		t.Fatalf("derived rpc duration: %v", h)
+	}
+}
+
+// weightOf is how many calls a backend counts an exported span as: 1/p
+// for the threshold of its trace state, 1 without one.
+func weightOf(t *testing.T, state string) float64 {
+	t.Helper()
+	th, ok := strings.CutPrefix(state, "ot=th:")
+	if !ok {
+		return 1
+	}
+	th += strings.Repeat("0", 14-len(th))
+	v, err := strconv.ParseUint(th, 16, 64)
+	if err != nil {
+		t.Fatalf("trace state %q: %v", state, err)
+	}
+	return 1 / (1 - float64(v)/(1<<56))
+}
+
+// A backend that scales each span by its threshold's 1/p estimates the
+// true number of calls: a forced trace (an error, a slow call), kept
+// whatever p says, carries no threshold even when p alone would have kept
+// it — nor does a late error of a trace p kept — or it would be counted 1/p
+// times.
+func TestSampling_SpanWeightsEstimateTheCalls(t *testing.T) {
+	c := &clock{t: time.Unix(1_800_000_000, 0)}
+	s := newSampler(Sampling{Ratio: 0.1, RatioSet: true}, 1<<20)
+	rng := rand.New(rand.NewPCG(3, 4))
+	newTid := func() [16]byte {
+		var tid [16]byte
+		binary.BigEndian.PutUint64(tid[:8], rng.Uint64())
+		binary.BigEndian.PutUint64(tid[8:], rng.Uint64())
+		return tid
+	}
+	const n = 20000
+	var roots, lateErrs float64
+	lateN := 0
+	for i := range n {
+		tid := newTid()
+		code := codes.OK
+		if i%10 < 3 {
+			code = codes.Internal // 30% of the traces fail
+		}
+		root := callEv(tid, 1, "rest", code, time.Millisecond)
+		for _, p := range s.route(c.add(time.Millisecond), gw1, root, pend(root)) {
+			roots += weightOf(t, p.span.GetTraceState())
+		}
+		if code == codes.OK && i%4 == 0 {
+			// A late error of a trace already decided.
+			lateN++
+			late := callEv(tid, 3, "business", codes.Unavailable, time.Millisecond, "rest")
+			for _, p := range s.route(c.add(time.Millisecond), exporter.Header{Service: "biz"}, late, pend(late)) {
+				lateErrs += weightOf(t, p.span.GetTraceState())
+			}
+		}
+	}
+	if roots < 0.95*n || roots > 1.05*n {
+		t.Errorf("the spans' weights estimate %.0f calls of %d", roots, n)
+	}
+	if lateErrs < 0.95*float64(lateN) || lateErrs > 1.05*float64(lateN) {
+		t.Errorf("the late errors' weights estimate %.0f of %d", lateErrs, lateN)
+	}
+}
+
+// A full hold buffer decides its traces in the order they were first held,
+// the oldest first, skipping the ones their root already released; and
+// expire decides from the same end.
+func TestSampling_HoldEvictsInFirstSeenOrder(t *testing.T) {
+	c := &clock{t: time.Unix(1_800_000_000, 0)}
+	s := newSampler(Sampling{Ratio: 0.5, RatioSet: true, Hold: time.Hour}, 3)
+	tids := make([][16]byte, 8)
+	for i := range tids {
+		tids[i] = tidWith(1<<56 - 1 - uint64(i)) // kept by p = 1/2
+	}
+	inner := func(i int) []*pendingSpan {
+		ev := callEv(tids[i], byte(10+i), "storage", codes.OK, time.Millisecond, "rest")
+		return s.route(c.add(time.Millisecond), exporter.Header{Service: "st"}, ev, pend(ev))
+	}
+	for i := range 3 {
+		if got := inner(i); len(got) != 0 {
+			t.Fatalf("trace %d: exported before the buffer filled", i)
+		}
+	}
+	// Trace 1's root releases it.
+	r := callEv(tids[1], 1, "rest", codes.OK, time.Millisecond)
+	if got := s.route(c.add(time.Millisecond), gw1, r, pend(r)); len(got) != 2 {
+		t.Fatalf("trace 1's root: %d spans", len(got))
+	}
+	var evicted []byte
+	for i := 3; i < 8; i++ {
+		for _, p := range inner(i) {
+			evicted = append(evicted, p.span.GetSpanId()[0]-10)
+		}
+	}
+	// Held: 0, 2, then 3..7 one by one past 3 spans: 0, 2, 3, 4 go.
+	if string(evicted) != "\x00\x02\x03\x04" {
+		t.Fatalf("evicted %v, want [0 2 3 4]", evicted)
+	}
+	got := s.expire(c.add(2 * time.Hour))
+	if len(got) != 3 || got[0].span.GetSpanId()[0] != 15 || got[2].span.GetSpanId()[0] != 17 {
+		t.Fatalf("expired %d spans, want traces 5, 6, 7 in order", len(got))
+	}
+	if s.heldSpans != 0 || len(s.held) != 0 {
+		t.Errorf("still held: %d", s.heldSpans)
+	}
+}
+
+// Evicting from a full hold buffer costs the same whatever its size: it no
+// longer scans the held traces under the exporter's lock.
+func BenchmarkHoldEviction(b *testing.B) {
+	for _, size := range []int{1 << 10, 1 << 14} {
+		b.Run(strconv.Itoa(size), func(b *testing.B) {
+			c := &clock{t: time.Unix(1_800_000_000, 0)}
+			s := newSampler(Sampling{Ratio: 0.5, RatioSet: true, Hold: time.Hour}, size)
+			h := exporter.Header{Service: "st"}
+			evs := make([]exporter.Event, 4096)
+			for i := range evs {
+				evs[i] = callEv(tidWith(uint64(i)+1), 2, "storage", codes.OK, time.Millisecond, "rest")
+			}
+			for i := range size {
+				var tid [16]byte
+				binary.BigEndian.PutUint64(tid[:8], uint64(i)+1<<40)
+				ev := callEv(tid, 2, "storage", codes.OK, time.Millisecond, "rest")
+				s.route(c.add(time.Microsecond), h, ev, pend(ev))
+			}
+			b.ResetTimer()
+			for i := range b.N {
+				var tid [16]byte
+				binary.BigEndian.PutUint64(tid[:8], uint64(i)+1<<50)
+				ev := evs[i%len(evs)]
+				ev.Raw().TraceId = tid[:]
+				s.route(c.add(time.Microsecond), h, ev, pend(ev))
+			}
+		})
 	}
 }

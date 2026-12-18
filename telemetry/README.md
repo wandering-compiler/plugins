@@ -99,7 +99,14 @@ instance, every trace is exported. Above it:
   scales them back to the true rate.
 - **Errors and slow calls are always kept.** A trace with a server error (or
   a failed outbound call) or a call slower than `slow_threshold` is exported
-  whole. One that arrives after its trace was dropped is exported alone.
+  whole when that span arrives before or with the gateway call. One that
+  arrives after its trace was dropped is exported alone — the rest of the
+  trace is gone. A trace kept for an error carries no `ot=th`: it was kept
+  whatever the probability, and a backend must count it once.
+- **Late spans of a forgotten trace.** Decisions are remembered for the last
+  65536 traces; a span arriving after that is decided afresh with the
+  probability of the moment — the same decision while the probability is
+  the same.
 - **The metrics are exact.** Sampling decides which spans are sent, nothing
   else: every call reaches the exporter and is counted in the derived
   durations.
