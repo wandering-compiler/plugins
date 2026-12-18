@@ -21,7 +21,7 @@ require (
 
 require (
 	filippo.io/age v1.3.1
-	github.com/wandering-compiler/sdk/go v0.3.0-rc.3.0.20261218054258-141b58cb820a
+	github.com/wandering-compiler/sdk/go v0.3.0-rc.3.0.20261218130841-9a6326f0dc9f
 	golang.org/x/crypto v0.60.0
 	google.golang.org/grpc v1.83.2
 	google.golang.org/protobuf v1.36.12

@@ -125,8 +125,8 @@ github.com/stretchr/testify v1.3.0/go.mod h1:M5WIy9Dh21IEIfnGCwXGc5bZfKNJtfHm1UV
 github.com/stretchr/testify v1.7.0/go.mod h1:6Fq8oRcR53rry900zMqJjRRixrwX3KX962/h/Wwjteg=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
-github.com/wandering-compiler/sdk/go v0.3.0-rc.3.0.20261218054258-141b58cb820a h1:KaMgweCVR6AO6Ns1TERf3GlgPwHyXtCkb++Hn/kW9H8=
-github.com/wandering-compiler/sdk/go v0.3.0-rc.3.0.20261218054258-141b58cb820a/go.mod h1:LVIgXN6eD1wwlZSwxE3ec5SMuApBP/PV010HYujpYH0=
+github.com/wandering-compiler/sdk/go v0.3.0-rc.3.0.20261218130841-9a6326f0dc9f h1:c3lzL9SEpu2eR6ZCH/w0Zc/Wg9HsW6wwuuaXklD0XvA=
+github.com/wandering-compiler/sdk/go v0.3.0-rc.3.0.20261218130841-9a6326f0dc9f/go.mod h1:LVIgXN6eD1wwlZSwxE3ec5SMuApBP/PV010HYujpYH0=
 github.com/yuin/gopher-lua v1.1.1 h1:kYKnWBjvbNP4XLT3+bPEwAXJx262OhaHDWDVOPjL46M=
 github.com/yuin/gopher-lua v1.1.1/go.mod h1:GBR0iDaNXjAgGg9zfCvksxSRnQx76gclCIb7kdAd1Pw=
 go.opentelemetry.io/auto/sdk v1.2.1 h1:jXsnJ4Lmnqd11kwkBV2LgLoFMZKizbCi5fNZ/ipaZ64=
