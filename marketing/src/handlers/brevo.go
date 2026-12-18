@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/wandering-compiler/sdk/go/lib/sysevents/exporter"
 	w17pb "github.com/wandering-compiler/sdk/go/pb/w17"
 
 	"github.com/wandering-compiler/plugins/marketing/gen"
@@ -23,14 +25,16 @@ func init() { registerBrevo = setupBrevo }
 // three days is far past the last redelivery of anything the plugin sent.
 const sentRetention = 72 * time.Hour
 
-// brevoTool is the brevo feature: the request consumer and the contact
+// brevoTool is the brevo feature: the system-events exporter and the contact
 // subscriptions over one client.
 type brevoTool struct {
 	client brevoAPI
 	sel    selection
-	// sources is the activation's `sources`: the calls read on the 0.3
-	// system events (SystemEventSources).
-	sources     string
+	// sources is the activation's `sources`: the calls the exporter reads
+	// (Declaration.Sources).
+	sources string
+	// view reads the exporter's batches as marketing records; set by Start.
+	view        *exporter.RequestView
 	consentAttr string
 	// events: the records go to Brevo as events (brevo_events).
 	events bool
@@ -48,10 +52,57 @@ const (
 	consentAtAttr = "W17_MARKETING_CONSENT_AT"
 )
 
-// SystemEventSources is the activation's `sources` (eventlog.SourcedConsumer):
-// which calls the bundle's subscriber hands ConsumeMarketing on the 0.3
-// system events. The request stream of an older project ignores it.
-func (t *brevoTool) SystemEventSources() string { return t.sources }
+// Declare is the exporter's declaration: the marketing calls (the gateway's,
+// or what `sources` selects), with the caller's metadata — the user, the
+// organization, the account type and the consent are read from it — and no
+// bodies: no request or response field ever reaches Brevo, so none is
+// decoded for the plugin, and the inner tiers record no body for it. Slow:
+// a record must not be lost, and a Brevo failure redelivers the batch.
+func (t *brevoTool) Declare() exporter.Declaration {
+	return exporter.Declaration{
+		Pressure: exporter.Slow,
+		Metadata: true,
+		Sources:  t.sources,
+		Purposes: []exporter.Purpose{exporter.PurposeMarketing},
+	}
+}
+
+// Start builds the view the batches are read through: the records the
+// gateway's request stream gave the plugin before system events, the same
+// fields from the same events.
+func (t *brevoTool) Start(_ context.Context, host exporter.Host) error {
+	v, err := exporter.NewRequestView(host, exporter.PurposeMarketing, t.sources)
+	if err != nil {
+		return fmt.Errorf("marketing plugin: %w", err)
+	}
+	t.view = v
+	return nil
+}
+
+// Export sends a batch's marketing records to Brevo, one subject at a time in
+// the order the subjects first appear (consumeRecords); a subject's failure
+// is returned with its subject and fails the delivery, which the stream
+// redelivers — what was sent is skipped then (SentEvent).
+func (t *brevoTool) Export(ctx context.Context, b exporter.Batch) error {
+	var errs []error
+	for _, g := range t.view.Groups(b) {
+		metas := make([]*w17pb.RequestEventMeta, len(g.Records))
+		for i, r := range g.Records {
+			metas[i] = r.Meta
+		}
+		if err := t.consumeRecords(ctx, metas); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", g.Subject, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// Flush holds nothing: every record is written in Export.
+func (t *brevoTool) Flush(context.Context) error { return nil }
+
+// Stop: the background loops stop with the bundle's shutdown hook
+// (RegisterShutdown in setupBrevo).
+func (t *brevoTool) Stop(context.Context) error { return nil }
 
 // brevoDate is t as a Brevo date attribute's value.
 func brevoDate(t time.Time) string { return t.UTC().Format("2006-01-02") }
@@ -115,7 +166,7 @@ func setupBrevo(cfg *gen.EnvConfig, registry gen.HandlerRegistry, clients gen.Cl
 	// Before anything is subscribed: the attributes the auth events write
 	// exist when the first of them is handled (prepareAttributes).
 	stopAttrs := t.prepareAttributes(fixedAttributesWithin, time.Minute)
-	if err := registry.RegisterMarketingConsumer("brevo", t); err != nil {
+	if err := registry.RegisterExporter("brevo", t); err != nil {
 		return err
 	}
 	for _, register := range []func() error{

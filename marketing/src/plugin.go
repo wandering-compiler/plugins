@@ -2,9 +2,9 @@
 // RegisterPlugin(*gen.EnvConfig, gen.HandlerRegistry, gen.ClientSet) the
 // bundle invokes once per activation.
 //
-// The plugin mostly consumes: the gateway's marketing records and the auth
-// plugin's account events reach it through its registry (plugin.yaml
-// request_consumers / subscriptions), and it hands them to the marketing tool
+// The plugin mostly consumes: the domain's system events (its exporter,
+// plugin.yaml exporters) and the auth plugin's account events (subscriptions)
+// reach it through its registry, and it hands them to the marketing tool
 // its features enable. It serves one thing, with brevo_webhook: the tool's
 // webhook back into the project (MarketingService).
 package marketing

@@ -12,16 +12,16 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/wandering-compiler/sdk/go/lib/eventlog"
 	w17pb "github.com/wandering-compiler/sdk/go/pb/w17"
 
 	pb "github.com/wandering-compiler/plugins/marketing/gen/pb"
 	"github.com/wandering-compiler/plugins/marketing/lib/brevo"
 )
 
-// ConsumeMarketing sends a batch of the gateway's marketing records to Brevo:
-// as date attributes on the contact (brevo_attributes), as events
-// (brevo_events), or both.
+// consumeRecords sends one subject's marketing records of a batch to Brevo
+// (Export hands it each group of the request view, in order): as date
+// attributes on the contact (brevo_attributes), as events (brevo_events), or
+// both.
 //
 // Events: the stream delivers a batch at least once, and Brevo has no idempotency key,
 // so a record already sent is skipped (SentEvent), and a record is recorded
@@ -35,12 +35,12 @@ import (
 // records arrive late (a backlog, a redelivery, a dead-letter replay) while
 // UserDeleted is handled at once, so the rows are read once per batch, and
 // again after the batch is written, for an erasure that landed meanwhile.
-func (t *brevoTool) ConsumeMarketing(ctx context.Context, batch *eventlog.ConsumedBatch) error {
+func (t *brevoTool) consumeRecords(ctx context.Context, records []*w17pb.RequestEventMeta) error {
 	var candidates []*w17pb.RequestEventMeta
 	seen := map[string]bool{}
 	var users []string
-	for _, rec := range batch.Records {
-		if meta := rec.Meta; meta != nil && meta.GetUserId() != "" && t.sel.sends(meta.GetMethod()) {
+	for _, meta := range records {
+		if meta != nil && meta.GetUserId() != "" && t.sel.sends(meta.GetMethod()) {
 			candidates = append(candidates, meta)
 			if u := meta.GetUserId(); !seen[u] {
 				seen[u] = true

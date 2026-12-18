@@ -1,7 +1,9 @@
 # marketing plugin
 
-The gateway's request stream into a marketing tool. Every signed-in request
-of a surface that records marketing (`request_events: { marketing: true }`)
+The domain's system events into a marketing tool (the plugin is an exporter
+of them, plugin.yaml `exporters`: w17 0.3 codegen, platform 1.23). Every
+signed-in request of a surface that records marketing
+(`request_events: { marketing: true }`)
 reaches the user's contact in the tool — as an event, as a date attribute, or
 both — and the contacts follow
 the auth plugin's accounts: created at sign-up, updated with the address,
