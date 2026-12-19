@@ -4,11 +4,11 @@ version: 0.3.0-rc.1
 # exporters (with system_events the records reach the plugin as a
 # system-events exporter, sdk lib/sysevents/exporter).
 requires_w17: ">=1.23"
-# The floor of the request-consumer path, which every project generation
-# builds. The system_events feature's Go needs an SDK carrying
-# lib/sysevents/exporter (the first release after v0.3.0-rc.3): a project
-# that enables it pins one.
-requires_sdk: v0.1.0-rc.73
+# v0.3: the env entries carry semantic types (url, enum, an int's bound), whose
+# boot check the generated code imports from the SDK's lib/configtype. The
+# system_events feature's Go needs an SDK carrying lib/sysevents/exporter (the
+# first release after v0.3.0-rc.3): a project that enables it pins one.
+requires_sdk: v0.3.0-rc.3
 
 # Explicit Go module anchor — staging text-rewrites this prefix in
 # src/handlers/ + src/lib/ + plugin.go to the per-activation paths.
@@ -32,11 +32,13 @@ env:
     secret: true
     description: "The token Brevo's marketing webhook is created with, in its X-Brevo-Webhook-Token header (the webhook's `headers`). The webhook (feature brevo_webhook) refuses every call without it, and every call while it is unset. A long random string."
   - name: brevo_base_url
-    type: string
+    type: url
+    schemes: [https, http]
     default: "https://api.brevo.com/v3"
     description: "Root of the Brevo API — a stub's address in a test suite. Never set in production."
   - name: brevo_rps
     type: int
+    min: 1
     default: "8"
     description: "Requests per second this activation sends to Brevo. Brevo allows 10 per second per account (20 on Professional), shared with every other use of the same account."
   - name: brevo_consent_attribute
@@ -44,7 +46,8 @@ env:
     default: "W17_MARKETING_CONSENT"
     description: "The contact attribute the user's marketing consent is written to (true / false; absent when unknown). Brevo's automations filter on it; this plugin sends events whatever it says."
   - name: send
-    type: string
+    type: enum
+    choices: [mutations, queries, all, "off"]
     default: "mutations"
     description: "Which recorded requests reach Brevo (as events, attributes or both): mutations (default), queries, all, or off. off sends no method by its kind; the methods `include` names are still sent, so empty `include` too to stop sending altogether. A method reads when it is served as GET or belongs to a Query service; everything else is a mutation."
   - name: include

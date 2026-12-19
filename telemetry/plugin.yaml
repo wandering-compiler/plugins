@@ -33,10 +33,12 @@ env:
     type: duration
     description: "One export request's bound (a Go duration: 10s). Empty: OTEL_EXPORTER_OTLP_TIMEOUT, else 10s."
   - name: compression
-    type: string
+    type: enum
+    choices: [gzip, none]
     description: "gzip or none. Empty: OTEL_EXPORTER_OTLP_COMPRESSION, else gzip."
   - name: sample_threshold
     type: int
+    min: 0
     default: "50"
     description: "Traces are sampled only above this many requests per second per gateway instance, and then to keep about this many; below it every trace is exported. 0: never sampled automatically. A trace is decided once, by its gateway call, and is exported whole or not at all; a trace with a server error or a call slower than slow_threshold that arrives before or with its gateway call is exported whole, and one arriving after its trace was dropped is exported alone (the rest of the trace is gone). The derived metrics count every call whatever is sampled."
   - name: sample_ratio
