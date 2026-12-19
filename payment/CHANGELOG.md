@@ -1,5 +1,22 @@
 # payment — changelog
 
+## 0.3.0-rc.2
+
+### Requires the 0.3 SDK
+
+`requires_sdk` names the SDK release of the 0.3 line. 0.3.0-rc.1 still named
+v0.1.0-rc.73, so `w17ctl plugin dev` pinned an engine of another line.
+
+### Typed request metadata
+
+The plugin reads and writes request metadata through the SDK's typed
+interface (`lib/reqmeta`) instead of grpc-go's metadata API. It needs the
+w17 0.3 SDK and codegen.
+
+A refusal's operator copy (the gRPC status message) is prefixed with the
+method the call serves, read from the call (`grpcerr.User`), instead of a
+name the handler spelled out (`PaymentService`).
+
 ## 0.3.0-rc.1
 
 ### golang.org/x/net 0.64.0
