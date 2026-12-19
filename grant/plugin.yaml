@@ -1,7 +1,7 @@
 name: grant
-version: 0.3.0-rc.1
+version: 0.3.0-rc.2
 requires_w17: ">=1.18"
-requires_sdk: v0.1.0-rc.73
+requires_sdk: v0.3.0-rc.3
 
 # Explicit Go module anchor — staging text-rewrites this prefix in
 # src/handlers/ + src/lib/ + plugin.go to the per-activation pb path.
