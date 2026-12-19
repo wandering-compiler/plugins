@@ -44,11 +44,7 @@ import (
 // productHeader names the product whose gateway asks (principal.ProductKey;
 // only a gateway writes it). The plugin keeps its own copy, as it does for the
 // other gateway headers, so it builds against SDK releases that predate it.
-const productHeader = "x-w17-product"
-
-// callerDomainKey is the calling domain the identity's private gateway
-// admitted (sdk privatesurface.CallerDomainKey): only that gateway writes it.
-const callerDomainKey = "x-w17-caller-domain"
+const productHeader = principal.ProductKey
 
 func init() {
 	configChecks = append(configChecks, parseProductRoleCatalogue)
