@@ -210,6 +210,15 @@ jobs:
     uses: wandering-compiler/examples/.github/workflows/adoption.yml@main
     with:
       plugins_ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      # The plugins are on the 0.3 line (requires_sdk), and a plugin of one
+      # line is refused in a project of another: they are adopted into the
+      # examples that generate with v0.3, which live on the examples
+      # repository's next until 0.3 is released, by the newest prerelease
+      # w17ctl (the stable one generates up to v0.2). At the 0.3 release:
+      # examples_ref back to main, w17ctl_version empty.
+      examples_ref: next
+      codegen_line: v0.3
+      w17ctl_version: pre
       # MCP out, on purpose: this branch's auth binds devices, and reference's
       # MCP is no OAuth protected resource, so its MCP scenarios cannot run
       # here — and w17ctl fails a run that selects them and skips them. Each
