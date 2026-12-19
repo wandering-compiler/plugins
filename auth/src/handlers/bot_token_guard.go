@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"errors"
+	"github.com/wandering-compiler/sdk/go/lib/principal"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -32,8 +33,8 @@ import (
 // The gateway's request facts in AuthReq.headers (sdk principal.ClientAddrKey,
 // SurfaceKey, MethodKey).
 const (
-	clientAddrKey = "x-w17-client-addr"
-	methodKey     = "x-w17-method"
+	clientAddrKey = principal.ClientAddrKey
+	methodKey     = principal.MethodKey
 )
 
 // maxAllowlistEntries bounds a list that has to fit User.allowed_cidrs.

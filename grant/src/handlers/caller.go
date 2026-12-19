@@ -28,8 +28,6 @@ import (
 // client's own `x-w17-*` metadata never reaches a handler: the gateway
 // strips it before stamping its own.
 
-const callerMetadataKey = "x-w17-user"
-
 var errNoCaller = errors.New("grant: request carries no authenticated caller")
 
 // callerID is the signed-in caller's id. A missing or broken envelope is
