@@ -23,7 +23,9 @@ import (
 // only this file's: a project seeding an approved envelope by fixture writes
 // them (SPEC.md, "Seeding an approved envelope") — it cannot import these
 // names — and the statements in grant_mutation.proto and grant_query.proto use
-// them as literals. TestEnvelopeStatementsUseTheContractValues holds the two
+// them as literals. They are also the value names of EnvelopeStatus, the enum
+// Envelope.status stores by name (types/models.proto), and the states of its
+// state machine. TestEnvelopeStatementsUseTheContractValues holds all of them
 // together.
 const (
 	StatusProposed   = "proposed"
@@ -174,12 +176,17 @@ func (h *GrantServiceHandler) ListEnvelopeProposals(ctx context.Context, _ *pb.L
 
 // ApproveEnvelope makes a proposal the organization's shown envelope,
 // superseding the previous one.
+//
+// The envelope's lifecycle is the storage contract's (Envelope.status in
+// types/models.proto): storage refuses an envelope that is not proposed
+// (FailedPrecondition, TRANSITION_NOT_ALLOWED) and an id that names none
+// (NotFound), and writes the caller as decided_by itself — the request has no
+// decider to name. Those refusals pass through as storage answers them.
 func (h *GrantServiceHandler) ApproveEnvelope(ctx context.Context, req *pb.ApproveEnvelopeReq) (*pb.EnvelopeVersion, error) {
-	caller, err := h.realmOnly(ctx, "ApproveEnvelope")
-	if err != nil {
+	if _, err := h.realmOnly(ctx, "ApproveEnvelope"); err != nil {
 		return nil, err
 	}
-	resp, err := h.Mutation.ApproveEnvelopeRow(ctx, &pb.ApproveEnvelopeRowReq{Id: req.GetId(), DecidedBy: caller})
+	resp, err := h.Mutation.ApproveEnvelopeRow(ctx, &pb.ApproveEnvelopeRowReq{Id: req.GetId()})
 	if isUniqueConflict(err) {
 		// Another version of the organization was approved at the same moment.
 		return nil, grpcerr.User(ctx, codes.Aborted, CodeApprovedConcurrently, MsgApprovedConcurrently, grpcerr.WithDev("grant: another version of this organization's envelope was approved at the same time — reload and decide again"))
@@ -190,13 +197,13 @@ func (h *GrantServiceHandler) ApproveEnvelope(ctx context.Context, req *pb.Appro
 	return decidedVersion(resp), nil
 }
 
-// RejectEnvelope refuses a proposal, with a note for the organization.
+// RejectEnvelope refuses a proposal, with a note for the organization. As
+// for ApproveEnvelope, the source state and the decider are storage's.
 func (h *GrantServiceHandler) RejectEnvelope(ctx context.Context, req *pb.RejectEnvelopeReq) (*pb.EnvelopeVersion, error) {
-	caller, err := h.realmOnly(ctx, "RejectEnvelope")
-	if err != nil {
+	if _, err := h.realmOnly(ctx, "RejectEnvelope"); err != nil {
 		return nil, err
 	}
-	resp, err := h.Mutation.RejectEnvelopeRow(ctx, &pb.RejectEnvelopeRowReq{Id: req.GetId(), DecidedBy: caller, DecisionNote: req.GetNote()})
+	resp, err := h.Mutation.RejectEnvelopeRow(ctx, &pb.RejectEnvelopeRowReq{Id: req.GetId(), DecisionNote: req.GetNote()})
 	if err != nil {
 		return nil, err
 	}

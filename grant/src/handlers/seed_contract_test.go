@@ -18,6 +18,9 @@ import (
 // 'superseded' with approved_slot NULL. The constants are that contract; the
 // statements must use exactly them, or a seeded envelope stops being read
 // publicly — or two approved versions of one organization pass the index.
+//
+// The same values are the states of Envelope.status's state machine and the
+// value names of EnvelopeStatus, which the column stores by name.
 func TestEnvelopeStatementsUseTheContractValues(t *testing.T) {
 	read := func(rel string) string {
 		b, err := os.ReadFile(filepath.Join("..", "..", "proto", rel))
@@ -28,17 +31,60 @@ func TestEnvelopeStatementsUseTheContractValues(t *testing.T) {
 	}
 	mutations, queries, models := read("mutations/grant_mutation.proto"), read("queries/grant_query.proto"), read("types/models.proto")
 	// Each literal in the form only its own statement uses: the insert's SET
-	// list, the decisions' SET lists. A guard (`AND status = 'proposed'`) does
-	// not count as the insert writing it.
+	// list, the decisions' SET lists.
 	for _, want := range []string{
 		"\"status = '" + StatusProposed + "', \"",
 		"SET status = '" + StatusApproved + "', approved_slot = '" + ApprovedSlot + "'",
-		"SET status = '" + StatusSuperseded + "', approved_slot = NULL WHERE org_id = :pending.org_id AND status = '" + StatusApproved + "'",
+		"SET status = '" + StatusSuperseded + "', approved_slot = NULL WHERE org_id = :target.org_id AND status = '" + StatusApproved + "'",
 		"SET status = '" + StatusRejected + "'",
-		"WHERE id = :id AND status = '" + StatusProposed + "' RETURNING",
 	} {
 		if !strings.Contains(mutations, want) {
 			t.Errorf("grant_mutation.proto has no %q — the seeding contract and the statements disagree", want)
+		}
+	}
+	// The source state of a decision is the state machine's to guard, not a
+	// hand-written conjunct: a statement guarding it itself would answer a
+	// decided envelope as NOT_FOUND again instead of TRANSITION_NOT_ALLOWED.
+	// And no request names the decider — storage stamps the caller.
+	for _, banned := range []string{"AND status = '" + StatusProposed + "'", ":decided_by", "ENVELOPE_NOT_PENDING"} {
+		if strings.Contains(mutations, banned) {
+			t.Errorf("grant_mutation.proto still has %q — the transition contract replaces it", banned)
+		}
+	}
+	// The decisions declare the transitions they perform.
+	for _, want := range []string{
+		`option (w17.contract) = { transitions: ["Envelope.approve", "Envelope.supersede"] };`,
+		`option (w17.contract) = { transitions: ["Envelope.reject"] };`,
+	} {
+		if !strings.Contains(mutations, want) {
+			t.Errorf("grant_mutation.proto has no %q", want)
+		}
+	}
+	// The stored values are EnvelopeStatus's value names (a string carrier
+	// stores the NAME), so the enum must spell exactly the contract values —
+	// rows written before the enum, and fixtures, hold them.
+	enum := regexp.MustCompile(`(?s)enum EnvelopeStatus \{(.*?)\}`).FindStringSubmatch(models)
+	if enum == nil {
+		t.Fatal("models.proto has no enum EnvelopeStatus")
+	}
+	for i, v := range []string{StatusProposed, StatusApproved, StatusRejected, StatusSuperseded} {
+		if !regexp.MustCompile(`\b` + v + `\s*=\s*` + strconv.Itoa(i+1) + `;`).MatchString(enum[1]) {
+			t.Errorf("EnvelopeStatus has no %s = %d — the stored values and the enum disagree", v, i+1)
+		}
+	}
+	if !regexp.MustCompile(`string status\s*=\s*3\s*\[\s*\(w17\.field\)\s*=\s*\{\s*type:\s*ENUM,\s*choices:\s*"w17\.contrib\.grant\.EnvelopeStatus"\s*\}`).MatchString(models) {
+		t.Error("Envelope.status is not a string-carrier ENUM over EnvelopeStatus")
+	}
+	for _, want := range []string{
+		`initial: ["` + StatusProposed + `"]`,
+		`{ name: "approve",   from: ["` + StatusProposed + `"], to: "` + StatusApproved + `",   actor: { stamp: "decided_by" } }`,
+		`{ name: "reject",    from: ["` + StatusProposed + `"], to: "` + StatusRejected + `",   actor: { stamp: "decided_by" } }`,
+		`{ name: "supersede", from: ["` + StatusApproved + `"], to: "` + StatusSuperseded + `" }`,
+		`terminal: ["` + StatusRejected + `", "` + StatusSuperseded + `"]`,
+		`no_delete: true`,
+	} {
+		if !strings.Contains(models, want) {
+			t.Errorf("Envelope.status's state machine has no %s", want)
 		}
 	}
 	for _, want := range []string{
