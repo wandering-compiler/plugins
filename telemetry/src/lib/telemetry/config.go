@@ -82,16 +82,16 @@ func optionsOf(s Settings, getenv func(string) string) (Options, error) {
 	case "none":
 		o.Gzip = false
 	default:
-		return Options{}, fmt.Errorf("telemetry plugin: compression %q: want gzip or none (<DOMAIN>_TELEMETRY_COMPRESSION)", s.Compression)
+		return Options{}, fmt.Errorf("telemetry plugin: compression %q: want gzip or none", s.Compression)
 	}
 	if s.SampleThreshold < 0 {
-		return Options{}, fmt.Errorf("telemetry plugin: sample_threshold %d is negative (<DOMAIN>_TELEMETRY_SAMPLE_THRESHOLD; 0 never samples)", s.SampleThreshold)
+		return Options{}, fmt.Errorf("telemetry plugin: sample_threshold %d is negative (0 never samples)", s.SampleThreshold)
 	}
 	o.Sampling.Threshold = float64(s.SampleThreshold)
 	if r := strings.TrimSpace(s.SampleRatio); r != "" {
 		v, err := strconv.ParseFloat(r, 64)
 		if err != nil || v < 0 || v > 1 {
-			return Options{}, fmt.Errorf("telemetry plugin: sample_ratio %q: want a probability from 0 to 1, or empty for the automatic one (<DOMAIN>_TELEMETRY_SAMPLE_RATIO)", s.SampleRatio)
+			return Options{}, fmt.Errorf("telemetry plugin: sample_ratio %q: want a probability from 0 to 1, or empty for the automatic one", s.SampleRatio)
 		}
 		o.Sampling.Ratio, o.Sampling.RatioSet = v, true
 	}
@@ -112,7 +112,7 @@ func duration(name, v string, def time.Duration) (time.Duration, error) {
 	}
 	d, err := time.ParseDuration(v)
 	if err != nil || d <= 0 {
-		return 0, fmt.Errorf("telemetry plugin: %s %q: want a positive Go duration such as 1s or 250ms (<DOMAIN>_TELEMETRY_%s)", name, v, strings.ToUpper(name))
+		return 0, fmt.Errorf("telemetry plugin: %s %q: want a positive Go duration such as 1s or 250ms", name, v)
 	}
 	return d, nil
 }
