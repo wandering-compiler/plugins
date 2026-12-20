@@ -1,5 +1,19 @@
 # auth — changelog
 
+## 0.3.0-rc.2
+
+### Requires the 0.3 SDK
+
+`requires_sdk` names the SDK release of the 0.3 line. 0.3.0-rc.1 still named
+v0.2.2, so `w17ctl plugin dev` pinned an engine of another line.
+
+### Typed request metadata, no OpenTelemetry
+
+The plugin reads and writes request metadata through the SDK's typed
+interface (`lib/reqmeta`) instead of grpc-go's metadata API, and reports
+through `core/observx/obscore`, so it links no OpenTelemetry into the
+binary it is composed into. It needs the w17 0.3 SDK and codegen.
+
 ## 0.3.0-rc.1
 
 ### admin_realm_roles no longer needs admin_accounts

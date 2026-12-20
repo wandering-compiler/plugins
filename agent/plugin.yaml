@@ -1,5 +1,5 @@
 name: agent
-version: 0.3.0-rc.1
+version: 0.3.0-rc.2
 # 1.22 + SDK v0.3: the env entries carry semantic types (enum, url, a unit).
 requires_w17: ">=1.22"
 requires_sdk: v0.3.0-rc.3
@@ -49,6 +49,7 @@ env:
 
   - name: allowed_scripts
     type: string
+    list: true
     default: "Latin"
     description: "The Unicode scripts the final text may contain with the `final_text_scripts` filter on, comma-separated (Go's script names: Latin, Cyrillic, Greek, Arabic, Hebrew, Han, Hiragana, Katakana, Hangul, Thai, …; case-insensitive). Common and Inherited — digits, punctuation, emoji, combining marks — are always allowed. An unknown name, or none, refuses the boot. A call can name its own (FinalText.allowed_scripts)."
 
