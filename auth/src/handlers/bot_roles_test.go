@@ -77,7 +77,7 @@ func TestSetBotRoles_Refusals(t *testing.T) {
 		{"above the caller", &pb.SetBotRolesReq{UserId: "bot-1", RoleIds: []string{"deploy-fetch"}},
 			func(m *botRolesMock) { m.rolePerms = map[string][]int32{"deploy-fetch": {7}} }, codes.PermissionDenied},
 		{"another organization's bot", &pb.SetBotRolesReq{UserId: "bot-1", RoleIds: []string{"ci-push"}},
-			func(m *botRolesMock) { m.botsOrg = "org-2" }, codes.PermissionDenied},
+			func(m *botRolesMock) { m.botsOrg = "org-2" }, codes.NotFound}, // as a bot that does not exist
 	}
 	for _, c := range cases {
 		h, m := newBotRoles("ci-push")

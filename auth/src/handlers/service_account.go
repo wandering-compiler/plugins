@@ -56,9 +56,6 @@ func init() {
 		outcomeRule{errAuthnBotNoPassword, pb.SignInOutcome_SIGN_IN_OUTCOME_MACHINE_ACCOUNT})
 }
 
-// errNotABotAccount is the refusal for minting a token against a person.
-var errNotABotAccount = errors.New("api tokens may only be minted for machine accounts")
-
 // The refusals when a realm with organizations is called with none selected.
 var (
 	errSelectOrgForToken = status.Error(codes.FailedPrecondition,
@@ -700,8 +697,10 @@ func (h *AuthServiceHandler) ListBotRoles(ctx context.Context, _ *pb.ListBotRole
 // operableBot is the machine account target an operator may act on: a bot of
 // the caller's organization (where the realm has organizations), visible to
 // them, and holding no role above their own ceiling. Every refusal but the
-// ceiling is the one opaque "not a machine account" answer. IssueBotToken and
-// the bot_token_guard endpoints share it.
+// ceiling is one opaque NOT_FOUND (notInScope) — another organization's bot,
+// a person and an id that names nothing answer byte for byte alike, as a
+// machine account that does not exist. IssueBotToken and the bot_token_guard
+// endpoints share it.
 func (h *AuthServiceHandler) operableBot(ctx context.Context, target string) (*pb.User, error) {
 	// The target must be a bot IN THE CALLER'S ORGANIZATION, where the realm
 	// has organizations. Both halves are load-bearing and the second was
@@ -725,10 +724,11 @@ func (h *AuthServiceHandler) operableBot(ctx context.Context, target string) (*p
 			return nil, err
 		}
 		if !inOrg {
-			// One message for "not a bot", "not here", and "does not exist":
-			// the caller must not learn which, or the refusal becomes a
-			// directory of other companies' accounts.
-			return nil, refusal(ctx, codes.PermissionDenied, errNotABotAccount.Error(), CodeNotABot, "", MsgNotABot, nil)
+			// One answer for "not a bot", "not here", and "does not exist" —
+			// NOT_FOUND, as a key never issued: the caller must not learn
+			// which, or the refusal becomes a directory of other companies'
+			// accounts.
+			return nil, notInScope(ctx)
 		}
 	}
 
@@ -737,16 +737,16 @@ func (h *AuthServiceHandler) operableBot(ctx context.Context, target string) (*p
 	userResp, err := h.Query.GetUserById(ctx, &pb.GetUserByIdReq{UserId: target})
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
-			// Does not exist reads like "not a bot" — see above.
-			return nil, refusal(ctx, codes.PermissionDenied, errNotABotAccount.Error(), CodeNotABot, "", MsgNotABot, nil)
+			// Does not exist — the same answer as above.
+			return nil, notInScope(ctx)
 		}
 		return nil, err
 	}
 	if userResp.GetUser().GetKind() != pb.AccountKind_BOT {
-		// The message names the RULE, not the account: a caller must not
-		// learn from the refusal whether the id belongs to a person, a bot it
-		// may not touch, or nothing at all.
-		return nil, refusal(ctx, codes.PermissionDenied, errNotABotAccount.Error(), CodeNotABot, "", MsgNotABot, nil)
+		// A person is no machine account to act on: the same
+		// answer again, so a caller cannot learn from it whether the id
+		// belongs to a person, a bot it may not touch, or nothing at all.
+		return nil, notInScope(ctx)
 	}
 	// Not above the minting operator. A token acts with the bot's roles, so
 	// minting for a bot whose role the operator could not have GRANTED is

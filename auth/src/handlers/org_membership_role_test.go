@@ -2,12 +2,14 @@ package handlers
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
 	"github.com/wandering-compiler/sdk/go/lib/principal"
@@ -141,19 +143,32 @@ func TestMembership_TheMemberAboveTheCallerIsNotTheirsToChange(t *testing.T) {
 // The ceiling is checked against the permissions resolved for the caller's
 // ACTIVE organization — so a membership in another one is refused, whatever
 // the caller holds where they are. An owner of org-2 holds everything there
-// and nothing here.
+// and nothing here. The refusal is NOT_FOUND, byte for byte the answer for an
+// id that names no membership at all, and names neither the membership nor
+// its organization: another company's membership ids are no oracle.
 func TestMembership_AnotherOrganizationsMemberIsRefused(t *testing.T) {
 	ctx := inOrg(withHeldPermissions(context.Background(), "u1", 1, 2, 3), "org-2")
 
 	h, m := newMembershipRoleHandler("r-viewer")
+	_, missing := h.UpdateOrgMembershipRole(ctx, &pb.UpdateOrgMembershipRoleReq{Id: "mem-none", Role: "org-admin"})
+	if status.Code(missing) != codes.NotFound {
+		t.Fatalf("changing a membership that does not exist: %v, want NotFound", missing)
+	}
+	same := func(what string, err error) {
+		t.Helper()
+		if !proto.Equal(status.Convert(err).Proto(), status.Convert(missing).Proto()) {
+			t.Errorf("%s: %v — want exactly the answer for a membership that does not exist (%v)", what, err, missing)
+		}
+		if strings.Contains(err.Error(), "mem-1") || strings.Contains(err.Error(), "org-1") {
+			t.Errorf("%s: the refusal names the membership or its organization: %v", what, err)
+		}
+	}
 	_, err := h.UpdateOrgMembershipRole(ctx, &pb.UpdateOrgMembershipRoleReq{Id: "mem-1", Role: "org-admin"})
-	if status.Code(err) != codes.PermissionDenied || detailOf(t, err).GetCode() != CodeMembershipInOtherOrg {
-		t.Fatalf("changing a role in another org: %v", err)
-	}
+	same("changing a role in another org", err)
 	_, err = h.RemoveOrgMembership(ctx, &pb.RemoveOrgMembershipReq{Id: "mem-1"})
-	if status.Code(err) != codes.PermissionDenied || detailOf(t, err).GetCode() != CodeMembershipInOtherOrg {
-		t.Fatalf("removing a member of another org: %v", err)
-	}
+	same("removing a member of another org", err)
+	_, err = h.RemoveOrgMembership(ctx, &pb.RemoveOrgMembershipReq{Id: "mem-none"})
+	same("removing a membership that does not exist", err)
 	if m.updated != nil || m.deleted != nil {
 		t.Fatalf("written anyway: update=%v delete=%v", m.updated, m.deleted)
 	}

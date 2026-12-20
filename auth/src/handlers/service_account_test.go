@@ -11,6 +11,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
@@ -128,9 +129,9 @@ func TestIssueBotToken_RefusesAPerson(t *testing.T) {
 	if err == nil {
 		t.Fatal("minted a token for a HUMAN account — this endpoint is an impersonation primitive")
 	}
-	if status.Code(err) != codes.PermissionDenied {
-		t.Errorf("refusal code = %s, want PermissionDenied (the caller named a real account "+
-			"and may not mint for it — that is authorisation, not a malformed request)", status.Code(err))
+	if status.Code(err) != codes.NotFound {
+		t.Errorf("refusal code = %s, want NotFound (a person is no machine account to mint for, "+
+			"answered exactly as an id that names nothing, so the refusal is no directory of accounts)", status.Code(err))
 	}
 	// ⚠️ And nothing was issued. A check that runs AFTER the mint would leave a
 	// live credential behind on the refusal path, which is the failure this
@@ -460,11 +461,17 @@ func TestIssueBotToken_RefusesABotFromAnotherOrganization(t *testing.T) {
 	m := &botAdminMock{botsOrg: "org-other"}
 	h := &AuthServiceHandler{Query: m, Mutation: m}
 
-	// With a key and without (a bearer token, device/bot-bearer) alike.
+	// With a key and without (a bearer token, device/bot-bearer) alike. The
+	// answer is NOT_FOUND, byte for byte the one for a machine account that
+	// does not exist, and names neither the bot nor its organization.
+	ctx := ctxWithCallerInOrg("admin-1", "org-mine")
 	for _, key := range []string{p256JWK, ""} {
-		_, err := h.IssueBotToken(ctxWithCallerInOrg("admin-1", "org-mine"), &pb.IssueBotTokenReq{PublicKey: key, UserId: "bot-elsewhere"})
-		if status.Code(err) != codes.PermissionDenied {
-			t.Fatalf("key %q: code = %v, want PermissionDenied (err=%v)", key, status.Code(err), err)
+		_, err := h.IssueBotToken(ctx, &pb.IssueBotTokenReq{PublicKey: key, UserId: "bot-elsewhere"})
+		if status.Code(err) != codes.NotFound || !proto.Equal(status.Convert(err).Proto(), status.Convert(notInScope(ctx)).Proto()) {
+			t.Fatalf("key %q: %v, want the not-found answer of a machine account that does not exist", key, err)
+		}
+		if strings.Contains(err.Error(), "bot-elsewhere") || strings.Contains(err.Error(), "org-other") {
+			t.Errorf("key %q: the refusal names the bot or its organization: %v", key, err)
 		}
 	}
 	if m.issued {

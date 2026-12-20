@@ -31,22 +31,22 @@ import (
 //
 //w17:msgid
 const (
-	MsgUnknownOrgRole       = "There is no organization role named {role}."
-	MsgRoleNotOrgScoped     = "{role} is a realm-wide role. An organization membership can only carry an organization-scoped role."
-	MsgMembershipInOtherOrg = "This membership belongs to another organization."
-	MsgMemberAboveCaller    = "This member holds a role with permissions you do not have, so you cannot change or remove their membership."
-	MsgLastSuperadmin       = "This is the organization's last superadmin. Make someone else a superadmin first."
-	MsgRoleIsForBots        = "{role} is a role for machine accounts. A person's membership carries a person's role."
+	MsgUnknownOrgRole    = "There is no organization role named {role}."
+	MsgRoleNotOrgScoped  = "{role} is a realm-wide role. An organization membership can only carry an organization-scoped role."
+	MsgMemberAboveCaller = "This member holds a role with permissions you do not have, so you cannot change or remove their membership."
+	MsgLastSuperadmin    = "This is the organization's last superadmin. Make someone else a superadmin first."
+	MsgRoleIsForBots     = "{role} is a role for machine accounts. A person's membership carries a person's role."
 )
 
-// The codes a client branches on for the same refusals.
+// The codes a client branches on for the same refusals. Another
+// organization's membership has no code of its own: it is NOT_FOUND, as a
+// membership that does not exist (notInScope).
 const (
-	CodeUnknownOrgRole       = "UNKNOWN_ORG_ROLE"
-	CodeRoleNotOrgScoped     = "ROLE_NOT_ORG_SCOPED"
-	CodeMembershipInOtherOrg = "MEMBERSHIP_IN_ANOTHER_ORG"
-	CodeMemberAboveCaller    = "MEMBER_ABOVE_CALLER"
-	CodeLastSuperadmin       = "LAST_SUPERADMIN"
-	CodeRoleIsForBots        = "ROLE_IS_FOR_BOTS"
+	CodeUnknownOrgRole    = "UNKNOWN_ORG_ROLE"
+	CodeRoleNotOrgScoped  = "ROLE_NOT_ORG_SCOPED"
+	CodeMemberAboveCaller = "MEMBER_ABOVE_CALLER"
+	CodeLastSuperadmin    = "LAST_SUPERADMIN"
+	CodeRoleIsForBots     = "ROLE_IS_FOR_BOTS"
 )
 
 // UpdateOrgMembershipRole changes a member's role, under the role ceiling.
@@ -439,6 +439,8 @@ func (h *AuthServiceHandler) guardSuperadmins(ctx context.Context, orgID string,
 //     org-scoped role grants only there), so a ceiling checked there says
 //     nothing about another. A caller with no active
 //     organization acts on realm-wide grants, which reach every organization.
+//     Another organization's membership is NOT_FOUND, byte for byte the
+//     answer for an id that names no membership (notInScope).
 //   - the caller covers every role the member holds in that organization —
 //     exactly the grants the change or removal revokes — and every role they
 //     hold there through a team (memberHeldRoleSources): a removal ends those
@@ -449,13 +451,18 @@ func (h *AuthServiceHandler) guardSuperadmins(ctx context.Context, orgID string,
 // It returns the membership, read once, for the caller to act on.
 func (h *AuthServiceHandler) checkMayManageMembership(ctx context.Context, membershipID string) (*pb.OrgMembership, error) {
 	m, err := h.Query.GetOrgMembership(ctx, &pb.GetOrgMembershipReq{Id: membershipID})
+	if status.Code(err) == codes.NotFound {
+		return nil, notInScope(ctx)
+	}
 	if err != nil {
 		return nil, err
 	}
+	// Another organization's membership is answered exactly as one that does
+	// not exist (notInScope, the same value for both): a refusal naming it —
+	// or naming its organization — told a caller in one company which ids
+	// were memberships of another, and of which.
 	if active, ok := principal.Scope(ctx, "org_id"); ok && active != "" && active != m.GetOrgId() {
-		return nil, refusal(ctx, codes.PermissionDenied,
-			"membership "+membershipID+" is in organization "+m.GetOrgId()+", not the caller's active "+active,
-			CodeMembershipInOtherOrg, "", MsgMembershipInOtherOrg, nil)
+		return nil, notInScope(ctx)
 	}
 	held, err := h.Query.ListUserOrgGrants(ctx, &pb.ListUserOrgGrantsReq{UserId: m.GetUserId(), OrgId: m.GetOrgId()})
 	if err != nil {

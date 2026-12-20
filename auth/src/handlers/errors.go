@@ -322,15 +322,15 @@ const (
 	// The refusals a person reads in the invitation, registration,
 	// machine-account and admin flows. INVITE_INVALID and
 	// SIGNUP_CONFIRM_INVALID are one code each for every cause, as their
-	// sentinels are (anti-enumeration); NOT_A_MACHINE_ACCOUNT likewise for
-	// "a person", "not in your organization" and "no such account".
+	// sentinels are (anti-enumeration). A machine account the operator may
+	// not act on — a person, another organization's, no such account — is
+	// NOT_FOUND (notInScope), as an id never issued.
 	CodeInviteInvalid        = "INVITE_INVALID"
 	CodeSignUpConfirmInvalid = "SIGNUP_CONFIRM_INVALID"
 	CodeInviteRoleChanged    = "INVITE_ROLE_CHANGED"
 	CodeOrganizationRequired = "ORGANIZATION_REQUIRED" // the same code as grpcerr.CodeOrganizationRequired
 	CodeOrganizationUnknown  = "ORGANIZATION_UNKNOWN"
 	CodeBotDisabled          = "MACHINE_ACCOUNT_DISABLED"
-	CodeNotABot              = "NOT_A_MACHINE_ACCOUNT"
 	CodeBotEmailRequired     = "MACHINE_ACCOUNT_EMAIL_REQUIRED"
 	CodeBotRoleRequired      = "MACHINE_ACCOUNT_ROLE_REQUIRED"
 	CodeRoleNotForBots       = "ROLE_NOT_FOR_MACHINE_ACCOUNTS"
@@ -601,7 +601,6 @@ const (
 	MsgOrganizationUnknown  = "There is no organization {org}."
 
 	MsgBotDisabled      = "This machine account is disabled. Enable it before issuing a token."
-	MsgNotABot          = "Tokens can be issued only for the machine accounts of your organization."
 	MsgBotEmailRequired = "Enter an email address for the machine account."
 	MsgBotRoleRequired  = "Choose a role for the machine account. Without one, its token can do nothing."
 	MsgRoleNotForBots   = "This role is for people who sign in. A machine account cannot have it."
@@ -914,6 +913,19 @@ func DeniedOrgNotMember(cause error) error {
 func DeniedOrgSuspended(cause error) error {
 	return &authnError{cause: cause, userCode: CodeOrgSuspended, userMsg: MsgOrgSuspended, denied: true,
 		deniedMessage: "the organization this request acts in is suspended"}
+}
+
+// notInScope is the answer for a row the caller names by id that is not
+// theirs to act on — another organization's membership or machine account —
+// and, from the same call sites, for one that does not exist at all:
+// NOT_FOUND with the generic not-found code and sentence, naming nothing (no
+// id, no organization). Both cases are answered with this one value, so the
+// two are byte-identical and a caller cannot tell another organization's
+// row from a key never issued (an id that exists elsewhere is no oracle of
+// which organizations or accounts exist). Here, not beside its callers,
+// because this file is staged with every feature.
+func notInScope(ctx context.Context) error {
+	return grpcerr.User(ctx, codes.NotFound, grpcerr.CodeNotFound, grpcerr.UserMsgid(codes.NotFound), grpcerr.WithDev("not found"))
 }
 
 // refusal is a status whose message is the operator's copy and whose

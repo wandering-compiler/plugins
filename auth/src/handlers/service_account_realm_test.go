@@ -9,6 +9,7 @@ import (
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
 )
@@ -136,17 +137,17 @@ func TestIssueBotToken_WithoutOrgs_RefusesAPersonAndAMissingAccountAlike(t *test
 	rec := &mintRecorder{}
 	h := &AuthServiceHandler{Query: botTokenQuery{kind: pb.AccountKind_HUMAN}, Mutation: rec}
 	_, errPerson := h.IssueBotToken(realmCaller("operator-1"), &pb.IssueBotTokenReq{PublicKey: p256JWK, UserId: "u1"})
-	if status.Code(errPerson) != codes.PermissionDenied || rec.issued {
+	if status.Code(errPerson) != codes.NotFound || rec.issued {
 		t.Fatalf("a person: err=%v issued=%v", errPerson, rec.issued)
 	}
 
 	m := &botAdminMock{missing: true}
 	h2 := &AuthServiceHandler{Query: m, Mutation: m}
 	_, errMissing := h2.IssueBotToken(realmCaller("operator-1"), &pb.IssueBotTokenReq{PublicKey: p256JWK, UserId: "nobody"})
-	if status.Code(errMissing) != codes.PermissionDenied || m.issued {
+	if status.Code(errMissing) != codes.NotFound || m.issued {
 		t.Fatalf("a missing account: err=%v issued=%v", errMissing, m.issued)
 	}
-	if errPerson.Error() != errMissing.Error() {
+	if !proto.Equal(status.Convert(errPerson).Proto(), status.Convert(errMissing).Proto()) {
 		t.Errorf("a person and a missing account are told apart: %q vs %q", errPerson, errMissing)
 	}
 }
