@@ -2,7 +2,7 @@ name: payment
 version: 0.3.0-rc.2
 # 1.22 + SDK v0.3: the env entries carry semantic types (enum, url, currency).
 requires_w17: ">=1.22"
-requires_sdk: v0.3.0-rc.3
+requires_sdk: v0.3.0-rc.4
 
 # Explicit Go module anchor — staging text-rewrites this prefix in
 # src/handlers/ + src/lib/ + plugin.go to the per-activation pb path.
