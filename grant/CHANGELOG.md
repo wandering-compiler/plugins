@@ -1,5 +1,13 @@
 # grant — changelog
 
+## 0.3.0-rc.3
+
+### The gateway's keys come from the SDK
+
+The plugin names no `x-w17-*` metadata key of its own: it reads the ones it
+needs through the SDK's constants and readers (`principal`), so the key names
+stay a wire detail of the SDK.
+
 ## 0.3.0-rc.2
 
 ### Requires the 0.3 SDK

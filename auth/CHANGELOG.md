@@ -1,5 +1,44 @@
 # auth — changelog
 
+## 0.3.0-rc.3
+
+### The gateway's keys come from the SDK
+
+The plugin names no `x-w17-*` metadata key of its own: it reads the ones it
+needs through the SDK's constants and readers (`principal`), so the key names
+stay a wire detail of the SDK.
+
+### Every mint answers its session's expiry
+
+`SignIn`, `SignUp`, `ConfirmSignUp`, `VerifyMfa` and `OAuthExchange` answer
+`expires_at`: the expiry of the session they issued — `session_token_ttl_seconds`,
+or `public_session_ttl_seconds` for a public computer — exactly the value
+stored on the session. It is unset on a response that issues no session (a
+challenge, a parked registration). A 0.3 gateway's web-session cookie takes its
+`Max-Age` from it, so `session_token_ttl_seconds` is the one lifetime of a
+browser session; the gateway's `<PREFIX>_WEB_SESSION_MAX_AGE_SECONDS` is
+retired and refuses the boot while set. Needs the w17 codegen that reads
+`expires_at` on a web-session mint.
+
+### Settings say what they accept
+
+Each setting in `env:` now has a type beyond string, int and bool. Examples: one of a few choices, a URL of given schemes, a list of hosts, a duration in seconds or hours, an age public key, a currency code, a file path. On the 0.3 codegen line, `w17ctl secrets list --check` and `secrets fetch` refuse a value its type refuses before a deploy, naming the setting and the environment, and the binary refuses it at boot. Values that were accepted before keep working: a duration stays a number in its unit, and no bound was added that the plugin did not already enforce. Needs platform 1.22 and SDK v0.3.
+
+### Typed configuration
+
+The settings say what a value must be (platform 1.22, SDK v0.3):
+`password_hash_algo`, `two_factor_policy`, `two_factor_scope`,
+`email_proof_required` and `email_aliases` are enums of the values the plugin
+accepts, `delivery_recipient` an age recipient, `oauth_redirect_hosts` a list
+of hosts, `oauth_resources` a list of URLs, `oauth_code_redirect`,
+`oauth_redirect_base` and `account_setup_url` (with its `{token}`) URLs, and
+every `*_seconds`, `*_hours` and `*_days` setting an int in that unit
+(`api_token_max_ttl_hours` at least 0). `w17ctl secrets list --check` and
+`secrets fetch` refuse a value its type refuses, and the binary refuses it at
+boot, naming the variable. The values were refused before too, later and by
+the plugin; enums now match exactly (`email_proof_required` was read
+case-insensitively). Needs the w17 0.3 codegen (`requires_w17 >=1.22`).
+
 ## 0.3.0-rc.2
 
 ### Requires the 0.3 SDK
