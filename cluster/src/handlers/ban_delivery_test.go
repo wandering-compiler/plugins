@@ -197,3 +197,84 @@ func TestPushBans_AnEphemeralPortIsNotANewFailure(t *testing.T) {
 		t.Error("the outcome of a relay no longer registered was kept")
 	}
 }
+
+// A control plane hands the ban set to its relays when it starts, not one
+// interval later: a relay deployed beside it with no set saved (a new
+// environment) refuses every worker until it holds one, and the deploy's
+// lease check gives it minutes, not the interval.
+func TestKeepBansDelivered_DeliversWhenItStarts(t *testing.T) {
+	reg, dial := serveRelayWithWorkers(t)
+	h := &ClusterServiceHandler{
+		Relays:  &store{relays: []Relay{{ID: "1", Name: "fresh", URL: "fresh"}}},
+		Workers: &workerStore{},
+		Dial:    dial,
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { h.KeepBansDelivered(ctx, time.Hour); close(done) }()
+	defer func() { cancel(); <-done }()
+
+	deadline := time.Now().Add(5 * time.Second)
+	for !reg.HoldsBanSet() && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if !reg.HoldsBanSet() {
+		t.Fatal("the relay holds no ban set after the control plane started — the first delivery waited for the interval")
+	}
+}
+
+// A relay that is not up yet when the control plane starts (deployed in the
+// same step) gets the set soon after it answers, not one interval later.
+func TestKeepBansDelivered_RetriesARelayThatCameUpLater(t *testing.T) {
+	old := firstRetry
+	firstRetry = 10 * time.Millisecond
+	t.Cleanup(func() { firstRetry = old })
+
+	reg, dial := serveRelayWithWorkers(t)
+	var tries atomic.Int32
+	h := &ClusterServiceHandler{
+		Relays:  &store{relays: []Relay{{ID: "1", Name: "late", URL: "late"}}},
+		Workers: &workerStore{},
+		Dial: func(target, fp string) (*grpc.ClientConn, error) {
+			if tries.Add(1) <= 3 {
+				return nil, errors.New("connection refused")
+			}
+			return dial(target, fp)
+		},
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { h.KeepBansDelivered(ctx, time.Hour); close(done) }()
+	defer func() { cancel(); <-done }()
+
+	deadline := time.Now().Add(5 * time.Second)
+	for !reg.HoldsBanSet() && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if !reg.HoldsBanSet() {
+		t.Fatalf("the relay holds no ban set after it came up (%d dials) — a missed round was not retried before the interval", tries.Load())
+	}
+}
+
+// pushBans says whether every relay took the set, which is what the schedule
+// retries on.
+func TestPushBans_ReportsAMissedRelay(t *testing.T) {
+	_, dial := serveRelayWithWorkers(t)
+	h := &ClusterServiceHandler{
+		Relays:  &store{relays: []Relay{{ID: "1", Name: "up", URL: "up"}, {ID: "2", Name: "down", URL: "down"}}},
+		Workers: &workerStore{},
+		Dial: func(target, fp string) (*grpc.ClientConn, error) {
+			if target == "down" {
+				return nil, errors.New("connection refused")
+			}
+			return dial(target, fp)
+		},
+	}
+	if h.pushBans(t.Context(), false) {
+		t.Error("pushBans reported every relay reached with one down")
+	}
+	h.Relays = &store{relays: []Relay{{ID: "1", Name: "up", URL: "up"}}}
+	if !h.pushBans(t.Context(), false) {
+		t.Error("pushBans reported a miss with the one relay up")
+	}
+}

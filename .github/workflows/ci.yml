@@ -213,12 +213,12 @@ jobs:
       # The plugins are on the 0.3 line (requires_sdk), and a plugin of one
       # line is refused in a project of another. Until 0.3 is released they
       # are adopted into the examples of the release candidate the console
-      # serves (release/v0.3.0-rc.4: platform examples.pin of that release,
+      # serves (release/v0.3.0-rc.7: platform examples.pin of that release,
       # its locks signed by production), with the newest prerelease w17ctl
       # (the stable one generates up to v0.2). examples next is ahead of the
       # console (the coming minor's vocabulary). Each rc moves examples_ref;
       # at the 0.3 release: examples_ref back to main, w17ctl_version empty.
-      examples_ref: release/v0.3.0-rc.4
+      examples_ref: release/v0.3.0-rc.7
       codegen_line: v0.3
       w17ctl_version: pre
       # MCP out, on purpose: this branch's auth binds devices, and reference's
