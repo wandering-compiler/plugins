@@ -1,5 +1,5 @@
 name: grant
-version: 0.3.0-rc.2
+version: 0.3.0-rc.3
 requires_w17: ">=1.18"
 requires_sdk: v0.3.0-rc.4
 

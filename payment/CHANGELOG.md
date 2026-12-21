@@ -1,5 +1,26 @@
 # payment — changelog
 
+## 0.3.0-rc.3
+
+### The gateway's keys come from the SDK
+
+The plugin names no `x-w17-*` metadata key of its own: it reads the ones it
+needs through the SDK's constants and readers (`principal`), so the key names
+stay a wire detail of the SDK.
+
+### Settings say what they accept
+
+Each setting in `env:` now has a type beyond string, int and bool. Examples: one of a few choices, a URL of given schemes, a list of hosts, a duration in seconds or hours, an age public key, a currency code, a file path. On the 0.3 codegen line, `w17ctl secrets list --check` and `secrets fetch` refuse a value its type refuses before a deploy, naming the setting and the environment, and the binary refuses it at boot. Values that were accepted before keep working: a duration stays a number in its unit, and no bound was added that the plugin did not already enforce. Needs platform 1.22 and SDK v0.3.
+
+### Typed configuration
+
+The settings say what a value must be (platform 1.22, SDK v0.3):
+`payment_provider` is an enum (`stripe`), `provider_api_base` a URL and
+`default_currency` an ISO 4217 code. `w17ctl secrets list --check` and
+`secrets fetch` refuse a value its type refuses, and the binary refuses it at
+boot, naming the variable; `payment_provider` now matches exactly (it was read
+case-insensitively). Needs the w17 0.3 codegen (`requires_w17 >=1.22`).
+
 ## 0.3.0-rc.2
 
 ### Requires the 0.3 SDK
