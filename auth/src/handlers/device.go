@@ -261,10 +261,14 @@ func (h *AuthServiceHandler) issueBoundToken(ctx context.Context, userID string,
 // is challenged again next time) and does not fail the session just issued.
 // It is written after the session's transaction commits, so a failed trust
 // statement cannot abort that transaction.
-func issueSession(ctx context.Context, h *AuthServiceHandler, a *signInAttempt, userID string, dev signInDevice, trustCutoff *timestamppb.Timestamp) (string, error) {
-	token, err := h.mintSession(ctx, a, userID, dev, h.sessionExpiry(a.publicComputer), "")
+//
+// It returns the token and the session's expiry, which the mint answers as
+// its expires_at: a web session's cookie lives exactly that long.
+func issueSession(ctx context.Context, h *AuthServiceHandler, a *signInAttempt, userID string, dev signInDevice, trustCutoff *timestamppb.Timestamp) (string, *timestamppb.Timestamp, error) {
+	expiresAt := h.sessionExpiry(a.publicComputer)
+	token, err := h.mintSession(ctx, a, userID, dev, expiresAt, "")
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if trustCutoff != nil && !a.publicComputer {
 		_, _ = h.Mutation.TrustDevice(ctx, &pb.TrustDeviceReq{
@@ -273,7 +277,7 @@ func issueSession(ctx context.Context, h *AuthServiceHandler, a *signInAttempt, 
 			NotRevokedAfter: trustCutoff,
 		})
 	}
-	return token, nil
+	return token, expiresAt, nil
 }
 
 // requestThumbprint is the key thumbprint of the device the current request

@@ -915,11 +915,11 @@ func (h *AuthServiceHandler) VerifyMfa(ctx context.Context, req *pb.VerifyMfaReq
 	// SignIn checked may be the one a password change just replaced. A
 	// challenge read without its creation time trusts nothing, and a
 	// public-computer sign-in trusts nothing either (issueSession).
-	token, err := issueSession(ctx, h, attempt, userID, dev, ch.GetCreatedAt())
+	token, expiresAt, err := issueSession(ctx, h, attempt, userID, dev, ch.GetCreatedAt())
 	if err != nil {
 		return nil, Unauthenticated(err)
 	}
-	out := &pb.VerifyMfaResp{UserId: userID, Token: token, PublicComputer: attempt.publicComputer}
+	out := &pb.VerifyMfaResp{UserId: userID, Token: token, PublicComputer: attempt.publicComputer, ExpiresAt: expiresAt}
 	if answer != nil {
 		answer(out)
 	}

@@ -330,11 +330,11 @@ func (h *AuthServiceHandler) OAuthExchange(ctx context.Context, req *pb.OAuthExc
 	// Bound to the device, never trusting it: this sign-in skipped the
 	// plugin's second factor, and a trusted device skips it later for a
 	// password sign-in too.
-	token, err := issueSession(ctx, h, attempt, userID, dev, nil)
+	token, expiresAt, err := issueSession(ctx, h, attempt, userID, dev, nil)
 	if err != nil {
 		return nil, oauthRefusal(err)
 	}
-	return &pb.OAuthExchangeResp{UserId: userID, Token: token, PublicComputer: attempt.publicComputer}, nil
+	return &pb.OAuthExchangeResp{UserId: userID, Token: token, PublicComputer: attempt.publicComputer, ExpiresAt: expiresAt}, nil
 }
 
 // providerOf reassembles the provider from GetProviderByName: the row's

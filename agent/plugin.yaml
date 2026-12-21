@@ -1,7 +1,8 @@
 name: agent
 version: 0.3.0-rc.2
+# 1.22 + SDK v0.3: the env entries carry semantic types (enum, url, a unit).
 requires_w17: ">=1.22"
-requires_sdk: v0.3.0-rc.3
+requires_sdk: v0.3.0-rc.4
 
 # v3 — explicit Go module anchor. Staging text-rewrites every
 # occurrence of this prefix in handlers/ + lib/ source to the
@@ -24,7 +25,7 @@ env:
 
   - name: endpoint
     type: url
-    schemes: [https]
+    schemes: [https, http]
     description: "Provider base URL, e.g. https://<resource>.openai.azure.com. Required — there is no default, because a wrong default is a call to somebody else's deployment. Must be https: every request carries the api key, so a plain-http endpoint is refused at boot unless its host is loopback."
 
   - name: api_key

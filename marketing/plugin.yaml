@@ -1,8 +1,14 @@
 name: marketing
 version: 0.3.0-rc.2
-# 1.13: request_consumers and subscriptions; 1.17: a sandbox's build:.
-requires_w17: ">=1.22"
-requires_sdk: v0.3.0-rc.3
+# 1.13: request_consumers and subscriptions; 1.17: a sandbox's build:; 1.23:
+# exporters (with system_events the records reach the plugin as a
+# system-events exporter, sdk lib/sysevents/exporter).
+requires_w17: ">=1.23"
+# v0.3: the env entries carry semantic types (url, enum, an int's bound), whose
+# boot check the generated code imports from the SDK's lib/configtype. The
+# system_events feature's Go needs an SDK carrying lib/sysevents/exporter (the
+# first release after v0.3.0-rc.3): a project that enables it pins one.
+requires_sdk: v0.3.0-rc.4
 
 # Explicit Go module anchor — staging text-rewrites this prefix in
 # src/handlers/ + src/lib/ + plugin.go to the per-activation paths.
@@ -27,10 +33,12 @@ env:
     description: "The token Brevo's marketing webhook is created with, in its X-Brevo-Webhook-Token header (the webhook's `headers`). The webhook (feature brevo_webhook) refuses every call without it, and every call while it is unset. A long random string."
   - name: brevo_base_url
     type: url
+    schemes: [https, http]
     default: "https://api.brevo.com/v3"
     description: "Root of the Brevo API — a stub's address in a test suite. Never set in production."
   - name: brevo_rps
     type: int
+    min: 1
     default: "8"
     description: "Requests per second this activation sends to Brevo. Brevo allows 10 per second per account (20 on Professional), shared with every other use of the same account."
   - name: brevo_consent_attribute
@@ -39,7 +47,7 @@ env:
     description: "The contact attribute the user's marketing consent is written to (true / false; absent when unknown). Brevo's automations filter on it; this plugin sends events whatever it says."
   - name: send
     type: enum
-    choices: [mutations, queries, all, off]
+    choices: [mutations, queries, all, "off"]
     default: "mutations"
     description: "Which recorded requests reach Brevo (as events, attributes or both): mutations (default), queries, all, or off. off sends no method by its kind; the methods `include` names are still sent, so empty `include` too to stop sending altogether. A method reads when it is served as GET or belongs to a Query service; everything else is a mutation."
   - name: include
@@ -52,8 +60,7 @@ env:
     description: "Comma-separated methods never sent; wins over send and include. A name the stream does not record is refused at boot."
   - name: sources
     type: string
-    list: true
-    description: "Which calls are read, on projects generated with w17 0.3 (system events); older projects read the gateway's marketing calls whatever it says. Empty (default): the gateway's marketing calls, of every surface. Otherwise a comma-separated list of origins (rest, mcp, admin, rpc, cli, storage, business) and chains (origins joined by +, the edge first): `rest,mcp` reads the REST and MCP calls only; `rest+storage` the REST calls and the storage calls a REST call made. A gateway call still needs its surface's or method's marketing purpose; a storage or business call a chain names is read as it is, and only when a signed-in user made the request. Those calls become events (brevo_events), never attributes: the attributes are created at boot from the gateway's methods. With them, include and exclude may name any /<package>.<Service>/<Method>, and send counts a call of a Query service as reading. A list that does not parse stops the bundle at boot."
+    description: "Which of the domain's system events are read (the exporter's Declaration.Sources). Empty (default): the gateway's marketing calls, of every surface. Otherwise a comma-separated list of origins (rest, mcp, admin, rpc, cli, storage, business) and chains (origins joined by +, the edge first): `rest,mcp` reads the REST and MCP calls only; `rest+storage` the REST calls and the storage calls a REST call made. A gateway call still needs its surface's or method's marketing purpose; a storage or business call a chain names is read as it is, and only when a signed-in user made the request. Those calls become events (brevo_events), never attributes: the attributes are created at boot from the gateway's methods. With them, include and exclude may name any /<package>.<Service>/<Method>, and send counts a call of a Query service as reading. A list that does not parse stops the bundle at boot."
 
 features:
   - name: brevo
@@ -80,12 +87,29 @@ features:
     description: "Brevo's marketing webhook back into the project: an unsubscribe in Brevo (the `unsubscribed` event) is recorded on the plugin's Contact and handed to the project's consent_withdrawn hook, whose method records it as the user's withdrawal in auth (AuthService.WithdrawMarketingConsent). Adds MarketingService.IngestBrevo, served on the REST surface at POST /marketing/webhooks/brevo without a bearer and refused without brevo_webhook_token."
     go_files:
       - handlers/brevo_webhook.go
+  - name: system_events
+    default: false
+    requires: [brevo]
+    description: "The marketing records are read as a system-events exporter (plugin.yaml exporters, sdk lib/sysevents/exporter) instead of the deprecated request consumer: the same records and the same Brevo calls, but the plugin declares what it reads — the caller's metadata, no request or response body — so the domain's inner tiers record no body for it. Needs a project generated with w17 0.3 or later (system events) and an SDK carrying lib/sysevents/exporter; without it the plugin keeps the request consumer, which every project generation runs."
+    go_files:
+      - handlers/brevo_exporter.go
 
-# The gateway's marketing records, in Brevo as events and/or contact attributes.
+# The gateway's marketing records, in Brevo as events and/or contact attributes
+# — the deprecated request-consumer path, without system_events.
 request_consumers:
   - name: brevo
     purpose: marketing
     feature: brevo
+    description: "Every marketing record of a signed-in user (per send / include / exclude) to Brevo, on the contact keyed by the user's id (ext_id): as an event with brevo_events (the method as the event name, its status, duration, surface, route, UTM tags and referrer as properties), as the method's date attribute with brevo_attributes, or both. The request's own fields are not sent."
+
+# The same, with system_events: the domain's system events — the gateway's
+# marketing calls, or what `sources` selects. The exporter reads the caller's
+# metadata and no request or response body (it never sends one), and takes
+# pressure slowly: a Brevo failure redelivers the batch, nothing is dropped
+# and nothing is sampled.
+exporters:
+  - name: brevo
+    feature: system_events
     description: "Every marketing record of a signed-in user (per send / include / exclude) to Brevo, on the contact keyed by the user's id (ext_id): as an event with brevo_events (the method as the event name, its status, duration, surface, route, UTM tags and referrer as properties), as the method's date attribute with brevo_attributes, or both. The request's own fields are not sent."
 
 # auth's events, for the contacts. UserUpdated and UserDeleted are auth's

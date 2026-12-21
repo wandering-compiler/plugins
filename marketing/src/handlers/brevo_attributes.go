@@ -101,7 +101,7 @@ func (t *brevoTool) writeActivity(ctx context.Context, records []*w17pb.RequestE
 		users = append(users, u)
 	}
 	sort.Strings(users)
-	// The records of erased users were dropped by ConsumeMarketing, which
+	// The records of erased users were dropped by consumeRecords, which
 	// also undoes what an erasure landing during this write would lose.
 	keys := make([]key, 0, len(latest))
 	for k := range latest {

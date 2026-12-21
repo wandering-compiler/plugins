@@ -61,7 +61,8 @@ func TestSessionTokenExpiry_DefaultWhenUnset(t *testing.T) {
 func TestIssueSession_StampsExpiry(t *testing.T) {
 	m := &ttlMutationMock{}
 	h := &AuthServiceHandler{Mutation: m, SessionTokenTTLSeconds: 3600}
-	if _, err := issueSession(context.Background(), h, beginSignIn(context.Background(), pb.SignInMethod_SIGN_IN_METHOD_PASSWORD), "user-1", signInDevice{id: "dev-1"}, nil); err != nil {
+	_, answered, err := issueSession(context.Background(), h, beginSignIn(context.Background(), pb.SignInMethod_SIGN_IN_METHOD_PASSWORD), "user-1", signInDevice{id: "dev-1"}, nil)
+	if err != nil {
 		t.Fatalf("issueSession: %v", err)
 	}
 	if !m.called {
@@ -69,5 +70,29 @@ func TestIssueSession_StampsExpiry(t *testing.T) {
 	}
 	if m.gotExpiresAt == nil {
 		t.Fatal("minted session token must carry expires_at (TTL not wired)")
+	}
+	// The mint answers the very expiry it stored: a web session's cookie
+	// lives exactly as long as the session (the gateway's Max-Age).
+	if answered == nil || !answered.AsTime().Equal(m.gotExpiresAt.AsTime()) {
+		t.Fatalf("issueSession answered expires_at %v, want the stored %v", answered, m.gotExpiresAt)
+	}
+	if d := time.Until(answered.AsTime()); d < 59*time.Minute || d > time.Hour {
+		t.Errorf("answered expiry in %v, want ~1h (session_token_ttl_seconds=3600)", d)
+	}
+
+	// A public computer's session answers the public lifetime.
+	m = &ttlMutationMock{}
+	h = &AuthServiceHandler{Mutation: m, SessionTokenTTLSeconds: 3600, PublicSessionTTLSeconds: 600}
+	attempt := beginSignIn(context.Background(), pb.SignInMethod_SIGN_IN_METHOD_PASSWORD)
+	attempt.publicComputer = true
+	_, answered, err = issueSession(context.Background(), h, attempt, "user-1", signInDevice{id: "dev-1"}, nil)
+	if err != nil {
+		t.Fatalf("public issueSession: %v", err)
+	}
+	if answered == nil || !answered.AsTime().Equal(m.gotExpiresAt.AsTime()) {
+		t.Fatalf("public: answered %v, stored %v", answered, m.gotExpiresAt)
+	}
+	if d := time.Until(answered.AsTime()); d < 9*time.Minute || d > 10*time.Minute {
+		t.Errorf("public: answered expiry in %v, want ~10m (public_session_ttl_seconds=600)", d)
 	}
 }

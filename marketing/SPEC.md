@@ -30,12 +30,16 @@ gap, not a promise. The handler tests run against a fake Brevo and in-memory
   `SetContactUnsubscribed`, `EraseContact`, `ClaimReconciliation`,
   `TakeOverReconciliation`, `RenewReconciliation`, `FinishReconciliation`,
   `EnsureContact`, `SetContactSentBlacklisted`;
-  the request consumer `brevo` (marketing); subscriptions to auth's
+  the system-events exporter `brevo` with `system_events` (plugin.yaml
+  `exporters`: the marketing calls, the caller's metadata, no bodies, slow
+  pressure), else the request consumer `brevo` (plugin.yaml
+  `request_consumers`, deprecated); subscriptions to auth's
   `UserCreated`, `UserUpdated`, `UserDeleted`, `MarketingConsentChanged` (the
   last three optional).
 
 | id | invariant | category | proof |
 |---|---|---|---|
+| `brevo/exporter-is-the-consumer` | The exporter MUST send for a recorded batch exactly what the request consumer (lib/eventlog's adapter, before 0.4) sent for it: the same records (by sdk `exporter.RequestView`, the view that adapter is built on), handed one subject at a time in the order the subjects first appear, the same Brevo calls and the same `SentEvent` / `Activity` rows; a subject's failure fails the delivery with its subject named. It MUST read no request or response body (it declares none, so none is decoded or recorded for it) and MUST NOT be dropped under pressure (slow). | Consistency & concurrency | `TestExporter_SameBrevoCallsAsTheRequestConsumer`, `TestExporter_Declaration` |
 | `brevo/sent-once` | A record Brevo accepted MUST NOT be sent again when the stream redelivers its batch. A record MUST be recorded as sent only after Brevo answered for it, and every record of a chunk Brevo answered MUST be recorded whatever happens to another's record (each tried 3 times): only a record whose own recording failed is sent again, never the rest of its chunk. A sent record is remembered for 72 h (`sentRetention`, far past the stream's redeliveries); a dead-letter replay later than that sends its records again. | Consistency & concurrency | `TestConsumeMarketing_SkipsWhatWasSentAndRecordsWhatIs`, `TestConsumeMarketing_ATransientFailureRecordsNothing`, `TestRecordSent_AnotherReplicaFirstIsTheSameOutcome`, `TestConsumeMarketing_AFailedRecordResendsOnlyItself`. **Unit (mock) only:** a live test would kill the bundle between Brevo's answer and the record and show the duplicates bounded by the records not yet recorded. |
 | `brevo/transient-is-redelivered` | A network failure, 429 past its waits, 5xx, or a key or server address the account does not accept (401, 403) MUST fail the call so the stream redelivers it and, past the retries, dead-letters it for a replay; only a call Brevo refuses for its content (400, 422) MUST be dropped, and a dropped contact write MUST be reported through the bundle's error reporter (observx: Sentry and the trace when configured), not only logged — the contact then lacks what it carried (gap 7). | Failure & configuration | `TestConsumeMarketing_ATransientFailureRecordsNothing`, `TestConsumeMarketing_ARefusedEventIsNotRetried`, `TestContacts_RetryOnlyWhatMaySucceed`, `TestContacts_ARefusedContactWriteIsReported`, `TestRetryable`, `TestRefused_OnlyWhatTheContentCauses`, `TestDo_GivesUpOnARateLimitThatDoesNotLift` |
 | `brevo/selection` | `send` MUST choose by kind (a method reads when served as GET or a Query service's), `include` add, `exclude` remove and win; `send: off` chooses no method by its kind, and the methods `include` names are still sent. A configured method the stream does not record MUST fail the boot. | Failure & configuration | `TestConsumeMarketing_SendsWhatTheSelectionSays`, `TestNewSelection_RefusesWhatTheStreamDoesNotRecord` |
@@ -60,7 +64,7 @@ gap, not a promise. The handler tests run against a fake Brevo and in-memory
 
 - **Purpose.** Each marketing record as a Brevo event on the user's contact:
   what `brevo` alone did before 0.1.0-rc.6.
-- **Adds.** Nothing of its own: the request consumer sends events when it is
+- **Adds.** Nothing of its own: the exporter sends events when it is
   on; `SentEvent` and its rpcs are `brevo`'s. The `brevo/sent-once`,
   `brevo/no-personal-extras`, `brevo/request-context-on-the-event` and
   `brevo/batch-limits` invariants are its behaviour.

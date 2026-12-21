@@ -12,6 +12,7 @@ they are measured against it. A plugin without one is not finished.
 | cluster | [cluster/SPEC.md](cluster/SPEC.md) |
 | grant | [grant/SPEC.md](grant/SPEC.md) |
 | marketing | [marketing/SPEC.md](marketing/SPEC.md) |
+| telemetry | [telemetry/SPEC.md](telemetry/SPEC.md) |
 
 ## What a specification contains
 

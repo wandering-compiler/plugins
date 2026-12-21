@@ -1,9 +1,10 @@
 # w17 plugins
 
 The source of the plugins the [w17](https://github.com/wandering-compiler) compiler
-installs into a project: `auth`, `agent`, `cluster`, `grant`, `marketing` and `payment`.
+installs into a project: `auth`, `agent`, `cluster`, `grant`, `marketing`, `payment` and `telemetry`.
 
 A plugin is a directory with a `plugin.yaml` manifest, its `proto/` declarations
+(none for a plugin that owns no table, such as `telemetry`)
 and its Go handlers under `src/`. A project never imports a plugin as a Go module.
 `w17ctl plugin install` places a release into the project, and the project's own
 codegen stages the sources into its service bundles.

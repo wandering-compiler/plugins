@@ -1,0 +1,61 @@
+name: telemetry
+version: 0.3.0-rc.1
+# 1.23: exporters (the domain's system events reach the plugin as an exporter,
+# sdk lib/sysevents/exporter).
+requires_w17: ">=1.23"
+requires_sdk: v0.3.0-rc.4
+
+# Explicit Go module anchor — staging text-rewrites this prefix in
+# src/handlers/ + src/lib/ + plugin.go to the per-activation paths. The
+# exporter is lib/telemetry: lib/ stays in the plugin's module, so the OTLP
+# wire messages it links are the plugin's requirement, not the bundle's.
+go_module: github.com/wandering-compiler/plugins/telemetry
+
+description: "The domain's system events as telemetry: every call as an OTLP span (sampled per trace above a rate), the processes' metrics and the call durations as OTLP metrics and a Prometheus /metrics endpoint. No OpenTelemetry SDK in the binary."
+license: "MIT"
+
+env:
+  - name: endpoint
+    type: string
+    description: "The OTLP/HTTP collector: a base URL (https://otlp.example:4318 — /v1/traces and /v1/metrics are appended) or a host:port (http, https with tls). Its HTTP port (4318), not its gRPC one. Empty: the standard OTEL_EXPORTER_OTLP_ENDPOINT / _TRACES_ENDPOINT / _METRICS_ENDPOINT, then W17_OTEL_ENDPOINT (with W17_OTEL_TLS) — what the bundle's environment already names — and with none of them nothing is pushed while /metrics is still served."
+  - name: tls
+    type: bool
+    default: "false"
+    description: "A host:port endpoint is https (true) or http (false, the default). A base URL says its own scheme."
+  - name: headers
+    type: string
+    secret: true
+    description: "Headers sent with every export, k=v,k2=v2 with URL-encoded values (a backend's API key). Laid over OTEL_EXPORTER_OTLP_HEADERS."
+  - name: interval
+    type: duration
+    description: "How often the metrics are pushed (a Go duration: 60s). Empty: OTEL_METRIC_EXPORT_INTERVAL, else 60s."
+  - name: timeout
+    type: duration
+    description: "One export request's bound (a Go duration: 10s). Empty: OTEL_EXPORTER_OTLP_TIMEOUT, else 10s."
+  - name: compression
+    type: enum
+    choices: [gzip, none]
+    description: "gzip or none. Empty: OTEL_EXPORTER_OTLP_COMPRESSION, else gzip."
+  - name: sample_threshold
+    type: int
+    min: 0
+    default: "50"
+    description: "Traces are sampled only above this many requests per second per gateway instance, and then to keep about this many; below it every trace is exported. 0: never sampled automatically. A trace is decided once, by its gateway call, and is exported whole or not at all; a trace with a server error or a call slower than slow_threshold that arrives before or with its gateway call is exported whole, and one arriving after its trace was dropped is exported alone (the rest of the trace is gone). The derived metrics count every call whatever is sampled."
+  - name: sample_ratio
+    type: string
+    description: "A fixed probability (0.1 exports one trace in ten; 1 every trace; 0 only the failed and slow ones) instead of the automatic one. Empty: automatic (sample_threshold)."
+  - name: slow_threshold
+    type: duration
+    default: "1s"
+    description: "A call at least this long keeps its whole trace, sampled or not (a Go duration)."
+  - name: hold
+    type: duration
+    default: "5s"
+    description: "How long a trace's spans wait for its gateway call, which decides the trace (a Go duration). A trace whose gateway call does not arrive in time — it was recorded by no gateway, or another subscriber replica read it — is decided without it."
+
+# The one exporter: every system event (no narrowing), no bodies, no metadata,
+# the Drop pressure — telemetry never slows marketing or audit, and a full
+# buffer drops a batch for it alone.
+exporters:
+  - name: telemetry
+    description: "Every call the domain's nodes record, as OTLP spans (ids, names, timing, codes, the route template, the HTTP method and status, the client address and user agent, the request id; never a URL path, a body or the call's metadata) and OTLP metrics (the processes' in-process metrics, the call durations), pushed to the configured collector; the same metrics on /metrics of the bundle's exporter listener."

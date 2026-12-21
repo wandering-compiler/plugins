@@ -1,7 +1,9 @@
 name: auth
 version: 0.3.0-rc.2
+# 1.22 + SDK v0.3: the env entries carry semantic types (enum, url, host,
+# age_recipient, a unit).
 requires_w17: ">=1.22"
-requires_sdk: v0.3.0-rc.3
+requires_sdk: v0.3.0-rc.4
 
 # v3 — explicit Go module anchor. Staging text-rewrites every
 # occurrence of this prefix in handlers/ + lib/ source to the
@@ -25,7 +27,7 @@ channels:
 env:
   - name: password_hash_algo
     type: enum
-    choices: [argon2id, bcrypt, scrypt, pbkdf2]
+    choices: [argon2id, bcrypt, scrypt, pbkdf2, pbkdf2-sha256]
     default: argon2id
     description: "Password-hash algorithm used by SignIn / SignUp. One of: argon2id (default, recommended), bcrypt, scrypt, pbkdf2. Algo-specific params follow each algo's library defaults; production deployments that need tuned cost knobs swap in a custom RegisterPlugin or extend this env: surface with per-algo tunables."
   - name: two_factor_totp
@@ -43,7 +45,7 @@ env:
     description: "The age public key (age1…) of the service that mails credentials — a reset link's token, a sign-up, step-up or second-factor code, an e-mail verification link. Each event that carries one (PasswordResetRequested, EmailVerificationRequested, SignUpConfirmationRequested, StepUpCodeRequested, MfaChallengeRequested) carries it sealed to this key in its sealed_* field, never in clear, so the event bus, its dead-letter queue and its backups hold ciphertext only; the mailer opens it with its identity (sdk/go/service/secret.OpenSealed, or `age -d`). Make the pair with `age-keygen`. Required, and refused at boot when missing, whenever one of those features is on — except with W17_ENV=dev, where the credential travels in clear as before. A value that is not an age recipient refuses the boot anywhere."
   - name: two_factor_scope
     type: enum
-    choices: [all_logins, new_devices, off]
+    choices: [all_logins, new_devices, "off"]
     default: all_logins
     description: "When 2FA fires: all_logins (every password sign-in) | new_devices (only an untrusted device) | off (no sign-in is challenged — honoured ONLY with W17_ENV=dev, for a development stack whose scripts sign in with a password; anywhere else the plugin refuses to boot). A device is the key its client signs requests with, and trust belongs to the (account, device) pair: a device becomes trusted by passing the second factor, and a password change or a disable ends the trust of every device of the account. Works in every activation — device identity is base tier."
   - name: mfa_code_ttl_seconds
@@ -77,12 +79,12 @@ env:
     type: int
     unit: seconds
     default: "2592000"
-    description: "Absolute lifetime (seconds) of a browser session bearer token, stamped into UserToken.expires_at at mint time (SignIn / SignUp / VerifyMfa). Default 2592000 = 30 days. The token-validation queries reject an expired token (expires_at > NOW()), so a leaked session token stops working after the TTL even without an explicit logout (OWASP session-timeout baseline). <= 0 falls back to the 30-day default. API tokens have their own lifetime (api_token_default_ttl_hours)."
+    description: "Absolute lifetime (seconds) of a browser session bearer token, stamped into UserToken.expires_at at mint time (SignIn / SignUp / VerifyMfa). Default 2592000 = 30 days. The token-validation queries reject an expired token (expires_at > NOW()), so a leaked session token stops working after the TTL even without an explicit logout (OWASP session-timeout baseline). <= 0 falls back to the 30-day default. This is the ONE lifetime of a web session: every mint answers its session's expires_at, and a 0.3 gateway's web-session cookie takes its Max-Age from it (capped at 400 days, the browsers' cookie ceiling) — there is no cookie lifetime to set beside it (the gateway's <PREFIX>_WEB_SESSION_MAX_AGE_SECONDS is retired and refuses the boot). API tokens have their own lifetime (api_token_default_ttl_hours)."
   - name: public_session_ttl_seconds
     type: int
     unit: seconds
     default: "0"
-    description: "Absolute lifetime (seconds) of a session signed in with \"this is a public computer\" (public_computer on SignIn, OAuthExchange, SignUp, ConfirmSignUp; VerifyMfa takes it from the challenge). Such a session's device is never made trusted, and the client keeps its token in session storage only. 0 (the default) or <= 0 = 8 hours, silently capped at the session lifetime (session_token_ttl_seconds), so a deployment with sessions shorter than 8 hours boots unchanged. A value > 0 set explicitly must not be longer than session_token_ttl_seconds: a longer one fails the boot."
+    description: "Absolute lifetime (seconds) of a session signed in with \"this is a public computer\" (public_computer on SignIn, OAuthExchange, SignUp, ConfirmSignUp; VerifyMfa takes it from the challenge). Such a session's device is never made trusted, and the client keeps its token in session storage only (a web session's cookie has no Max-Age and ends with the browser; the server refuses it after this lifetime either way). 0 (the default) or <= 0 = 8 hours, silently capped at the session lifetime (session_token_ttl_seconds), so a deployment with sessions shorter than 8 hours boots unchanged. A value > 0 set explicitly must not be longer than session_token_ttl_seconds: a longer one fails the boot."
   - name: api_token_default_ttl_hours
     type: int
     unit: hours
@@ -90,8 +92,8 @@ env:
     description: "Lifetime (hours) of an API token — a person's (CreateApiToken) or a machine account's (IssueBotToken) — minted WITHOUT an explicit expires_at. Default 2160 = 90 days. A caller may still choose its own expiry (any time in the future). 0 = never expires, the behaviour before this setting existed; tokens minted earlier keep their NULL expiry. A machine account's bearer token (minted without a key) never takes \"never\": 0 gives it 90 days, and no bearer token lives more than 366 days. Rotation is issue-new-then-revoke-old; the default is what makes forgetting the revoke safe."
   - name: api_token_max_ttl_hours
     type: int
-    min: 0
     unit: hours
+    min: 0
     default: "0"
     description: "The longest lifetime (hours) a person may give an API token (CreateApiToken). 0 (the default) = no cap, the behaviour before this setting existed. With a cap, a requested expiry later than it is refused (TOKEN_EXPIRY_TOO_LATE) and a token minted without one takes api_token_default_ttl_hours, never more than the cap and never \"never\" — so every person's token expires. Machine accounts' tokens (IssueBotToken) are not affected. Negative fails the boot."
   - name: api_token_step_up_seconds
@@ -130,11 +132,12 @@ env:
   - name: oauth_resources
     type: url
     list: true
+    schemes: [https, http]
     default: ""
     description: "The resources (MCP surface URLs) this server issues tokens for (oauth_server): a comma- or space-separated list of absolute URLs. Empty = any https URL — the consent page shows the user which one. Set it to your MCP surfaces so no client can have a token minted for another server's name. An entry that is not an absolute URL fails the boot."
   - name: oauth_code_redirect
     type: url
-    schemes: [https]
+    schemes: [https, http]
     default: ""
     description: "The authorization server's code page (oauth_server): the https URL of the page that shows an approved sign-in's code to type into w17ctl, for a w17ctl on another machine than the browser (an ssh session, a remote workspace). The REST gateway serves it at <issuer>/oauth/code, so this is that URL (https://api.example.com/oauth/code). Set, w17ctl may ask for a session with it as its redirect, as it may with a loopback one; the code it shows lasts 5 minutes instead of 1. Empty = sign-in with a code is not offered. Allowed whatever oauth_redirect_hosts lists. A value that is not an https URL (http only on a loopback host) without query or fragment fails the boot."
   - name: w17_audiences
@@ -163,6 +166,7 @@ env:
     description: "Whether a sign-in through an identity provider (oauth) creates an account for an identity no account holds. true (the default) = it does, through the same gates as SignUp (invite_only, the allowlist, org_signup). false = the provider only signs in to and links an account that exists — one seeded or created by an operator — and an unknown identity is refused with OAUTH_NO_ACCOUNT. A staff realm whose accounts are seeded sets false, or anyone with an account at the provider registers. The auth model's registration: federated."
   - name: oauth_redirect_base
     type: url
+    schemes: [https, http]
     default: ""
     description: "The public origin the OAuth callback is reachable at (scheme, host, port: e.g. https://app.example.com), used to build redirect_uri (oauth feature). Empty = derived from the request host. A 0.3 gateway adds its REST surface's prefix after it, so redirect_uri is the route the gateway serves (https://app.example.com/api/v1/auth/oauth/<provider>/callback) — register that URL with the provider. Below 0.3 the gateway does not send the prefix: write it into this value (https://app.example.com/api/v1); it is not added twice."
   - name: invite_only
@@ -200,6 +204,7 @@ env:
     description: "How long the one-time setup link of an account an operator created stays usable, in hours (admin_accounts). Default 72 = 3 days. A lapsed link is replaced from the admin (the Users page's Setup link action)."
   - name: account_setup_url
     type: url
+    schemes: [https, http]
     placeholders: [token]
     default: ""
     description: "The page of the project's own frontend that sets up an account an operator created (admin_accounts), with `{token}` where the link's token goes — e.g. https://app.example.com/account-setup?token={token}. The page posts the token and the chosen password to POST /auth/account-setup. Empty: the admin shows the token alone, and the operator hands over whatever link the frontend expects."

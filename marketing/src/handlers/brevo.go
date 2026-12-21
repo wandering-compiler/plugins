@@ -23,13 +23,15 @@ func init() { registerBrevo = setupBrevo }
 // three days is far past the last redelivery of anything the plugin sent.
 const sentRetention = 72 * time.Hour
 
-// brevoTool is the brevo feature: the request consumer and the contact
-// subscriptions over one client.
+// brevoTool is the brevo feature: the reader of the marketing records (a
+// system-events exporter with system_events, the request consumer without)
+// and the contact subscriptions over one client.
 type brevoTool struct {
 	client brevoAPI
 	sel    selection
 	// sources is the activation's `sources`: the calls read on the 0.3
-	// system events (SystemEventSources).
+	// system events (the exporter's Declaration.Sources, or the consumer's
+	// SystemEventSources).
 	sources     string
 	consentAttr string
 	// events: the records go to Brevo as events (brevo_events).
@@ -50,8 +52,14 @@ const (
 
 // SystemEventSources is the activation's `sources` (eventlog.SourcedConsumer):
 // which calls the bundle's subscriber hands ConsumeMarketing on the 0.3
-// system events. The request stream of an older project ignores it.
+// system events when the plugin reads them as a request consumer (without
+// system_events). The request stream of an older project ignores it.
 func (t *brevoTool) SystemEventSources() string { return t.sources }
+
+// registerExporter registers the tool as the domain's system-events exporter
+// (feature system_events, set by its init); nil in a build without it, which
+// registers the deprecated request consumer instead.
+var registerExporter func(t *brevoTool, registry gen.HandlerRegistry) error
 
 // brevoDate is t as a Brevo date attribute's value.
 func brevoDate(t time.Time) string { return t.UTC().Format("2006-01-02") }
@@ -115,7 +123,14 @@ func setupBrevo(cfg *gen.EnvConfig, registry gen.HandlerRegistry, clients gen.Cl
 	// Before anything is subscribed: the attributes the auth events write
 	// exist when the first of them is handled (prepareAttributes).
 	stopAttrs := t.prepareAttributes(fixedAttributesWithin, time.Minute)
-	if err := registry.RegisterMarketingConsumer("brevo", t); err != nil {
+	// With system_events the records arrive through the exporter contract;
+	// without, through the deprecated request consumer (the only path a
+	// project generated before w17 0.3 has).
+	register := func() error { return registry.RegisterMarketingConsumer("brevo", t) }
+	if registerExporter != nil {
+		register = func() error { return registerExporter(t, registry) }
+	}
+	if err := register(); err != nil {
 		return err
 	}
 	for _, register := range []func() error{

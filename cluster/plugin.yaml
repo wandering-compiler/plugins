@@ -1,7 +1,8 @@
 name: cluster
 version: 0.3.0-rc.2
+# 1.22 + SDK v0.3: the env entries carry semantic types (file_path, a unit).
 requires_w17: ">=1.22"
-requires_sdk: v0.3.0-rc.3
+requires_sdk: v0.3.0-rc.4
 
 # v3 — explicit Go module anchor. Staging text-rewrites every
 # occurrence of this prefix in handlers/ + lib/ source to the
@@ -41,6 +42,7 @@ env:
   - name: dial_timeout_seconds
     type: int
     unit: seconds
+    min: 0
     default: 5
     description: "Deadline for opening the management connection to one relay. Short on purpose: an unreachable relay must be skipped quickly enough that scheduling falls through to a healthy one rather than making the caller wait."
 

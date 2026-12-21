@@ -1,7 +1,8 @@
 name: payment
 version: 0.3.0-rc.2
+# 1.22 + SDK v0.3: the env entries carry semantic types (enum, url, currency).
 requires_w17: ">=1.22"
-requires_sdk: v0.3.0-rc.3
+requires_sdk: v0.3.0-rc.4
 
 # Explicit Go module anchor — staging text-rewrites this prefix in
 # src/handlers/ + src/lib/ + plugin.go to the per-activation pb path.
@@ -32,6 +33,7 @@ env:
     description: "Webhook signing secret (Stripe whsec_…) used to verify the Stripe-Signature HMAC on inbound webhooks. secret.String. Required when stripe_webhooks is active."
   - name: provider_api_base
     type: url
+    schemes: [https, http]
     description: "Root URL of a Stripe-compatible API to call instead of https://api.stripe.com — for a local stack or a test suite run against the stripemock sandbox (http://stripemock:12111). Empty = the real Stripe API. Never set in production."
   - name: default_currency
     type: currency
