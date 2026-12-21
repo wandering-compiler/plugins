@@ -40,8 +40,6 @@ import (
 // for a member) removes `x-w17-user` from its incoming metadata first; see
 // the README's "Who a request acts for".
 
-const callerMetadataKey = "x-w17-user"
-
 var errNoCaller = errors.New("payment: request carries no authenticated caller")
 
 // callerID returns the signed-in caller's id, and whether the request came

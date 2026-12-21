@@ -125,21 +125,6 @@ const defaultSessionTokenTTLSeconds = 30 * 24 * 60 * 60
 // day at a shared computer, after which a forgotten sign-out stops mattering.
 const defaultPublicSessionTTLSeconds = 8 * 60 * 60
 
-// scopeUserIDKey / userMetadataKey are the gRPC metadata keys the
-// gateway threads the authenticated principal under: the
-// AuthResp.scopes["user_id"] entry, and the always-present
-// base64(marshaled AuthResp) envelope.
-//
-// Handler code reads them through principal.UserID / principal.Envelope
-// rather than by hand — these consts exist for the tests, which build
-// the metadata a gateway would stamp. principal owns the wire contract
-// (it is dependency-light public sdk/go, so using it keeps this module
-// free of any srcgo dependency).
-const (
-	scopeUserIDKey  = "x-w17-scope-user_id"
-	userMetadataKey = "x-w17-user"
-)
-
 // Authn-flow gate sentinels — cause values handler passes to
 // Unauthenticated when failure is shape-level (not an
 // underlying error). They never reach the wire; the SDK auditor
@@ -490,7 +475,7 @@ func (e *notAdmittedError) GRPCStatus() *status.Status {
 // kinds it admits — principal.MembershipKindsKey of the SDK that ships audience
 // surfaces, spelled here so the plugin builds against the SDK it pins. It is
 // gateway-owned (`x-w17-*`): a client's copy never reaches Authenticate.
-const membershipKindsHeader = "x-w17-membership-kinds"
+const membershipKindsHeader = principal.MembershipKindsKey
 
 // requestMemoKey carries one Authenticate's memo (requestMemoOf).
 type requestMemoKey struct{}
@@ -503,7 +488,7 @@ func requestMemoOf(ctx context.Context) map[string]any {
 
 // audienceHeader is where an audience gateway names its audience
 // (principal.AudienceKey of the SDK that ships audience surfaces).
-const audienceHeader = "x-w17-audience"
+const audienceHeader = principal.AudienceKey
 
 // authHeadersKey carries the AuthReq headers on the context, for a narrower.
 type authHeadersKey struct{}

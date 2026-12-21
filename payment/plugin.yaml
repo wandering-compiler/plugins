@@ -1,8 +1,8 @@
 name: payment
-version: 0.3.0-rc.1
+version: 0.3.0-rc.3
 # 1.22 + SDK v0.3: the env entries carry semantic types (enum, url, currency).
 requires_w17: ">=1.22"
-requires_sdk: v0.3.0-rc.3
+requires_sdk: v0.3.0-rc.4
 
 # Explicit Go module anchor — staging text-rewrites this prefix in
 # src/handlers/ + src/lib/ + plugin.go to the per-activation pb path.
@@ -41,6 +41,7 @@ env:
     description: "ISO-4217 currency (lowercase) applied to a CreatePayment that omits one."
   - name: previous_install_marks
     type: string
+    list: true
     description: "Comma-separated w17_install marks this installation wrote under earlier webhook signing secrets (16 lowercase hex characters each; read one off any provider object's metadata). The mark derives from the signing secret, so rotating the secret makes every object created before the rotation look foreign; listed here, they stay this installation's for the webhook and ReconcileProvider. Not secret: the mark is a one-way derivation."
 
 features:

@@ -1,5 +1,49 @@
 # marketing — changelog
 
+## 0.3.0-rc.3
+
+### The plugin can read the system events as an exporter (system_events)
+
+With the new `system_events` feature the marketing records reach the plugin
+as an exporter of the domain's system events (plugin.yaml `exporters`, sdk
+`lib/sysevents/exporter`) instead of a request consumer of the deprecated
+`lib/eventlog` adapter. Brevo receives exactly what it did — the same records,
+events, attributes and contacts; a test runs one recorded batch through both
+paths and compares every call. The exporter declares that it reads the
+caller's metadata and no request or response body, so with `sources` naming
+inner calls the storage and business tiers no longer record bodies for it.
+The feature needs a project generated with w17 0.3 or later and an SDK with
+the exporter contract; without it (the default) the plugin keeps the request
+consumer, which every project generation runs. The manifest asks for a
+platform that knows `exporters` (`requires_w17: ">=1.23"`).
+
+### Settings say what they accept
+
+Each setting in `env:` now has a type beyond string, int and bool. Examples: one of a few choices, a URL of given schemes, a list of hosts, a duration in seconds or hours, an age public key, a currency code, a file path. On the 0.3 codegen line, `w17ctl secrets list --check` and `secrets fetch` refuse a value its type refuses before a deploy, naming the setting and the environment, and the binary refuses it at boot. Values that were accepted before keep working: a duration stays a number in its unit, and no bound was added that the plugin did not already enforce. Needs platform 1.22 and SDK v0.3.
+
+### Typed configuration
+
+The settings say what a value must be (SDK v0.3): `brevo_base_url` is a URL,
+`brevo_rps` an int of at least 1, and `send` an enum (mutations, queries, all,
+off). `w17ctl secrets list --check` and `secrets fetch` refuse a value its type
+refuses, and the binary refuses it at boot, naming the variable; `send` now
+matches exactly (it was read case-insensitively). `requires_sdk` is now
+v0.3.0-rc.3.
+
+## 0.3.0-rc.2
+
+### Requires the 0.3 SDK
+
+`requires_sdk` names the SDK release of the 0.3 line. 0.3.0-rc.1 still named
+v0.1.0-rc.73, so `w17ctl plugin dev` pinned an engine of another line.
+
+### Typed request metadata, no OpenTelemetry
+
+The plugin reads and writes request metadata through the SDK's typed
+interface (`lib/reqmeta`) instead of grpc-go's metadata API, and reports
+through `core/observx/obscore`, so it links no OpenTelemetry into the
+binary it is composed into. It needs the w17 0.3 SDK and codegen.
+
 ## 0.3.0-rc.1
 
 ### `sources` chooses which calls reach Brevo

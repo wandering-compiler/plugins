@@ -1,5 +1,59 @@
 # cluster — changelog
 
+## 0.3.0-rc.3
+
+### A deploy takes a real lease before traffic moves
+
+The deploy block gains a check (`deploy.verify`, w17 platform 1.20). Once the
+project's new version is healthy, and before traffic switches to it, the
+deploy runs `relay probe` on that version's network. The probe takes one real
+lease the way the control plane and a caller do: it calls ScheduleTask with
+the control plane's certificate at the registered management address, dials
+the address the grant names, and redeems the ticket with a health call to a
+worker. When any step fails, the deploy fails and the version that was live
+stays live. Before, a deploy checked only that the worker was admitted, and a
+relay no caller in the stack could reach went out green.
+
+Every worker on `lib/workerconn` now answers `grpc.health.v1` on its tunnel,
+unless the project registers its own health service, which then answers
+instead. `relay probe` runs anywhere: `--management`, `--relay-fingerprint`
+and `--identity` (the control plane's identity directory).
+
+The plugin now requires w17 platform 1.20.
+
+### Settings say what they accept
+
+Each setting in `env:` now has a type beyond string, int and bool. Examples: one of a few choices, a URL of given schemes, a list of hosts, a duration in seconds or hours, an age public key, a currency code, a file path. On the 0.3 codegen line, `w17ctl secrets list --check` and `secrets fetch` refuse a value its type refuses before a deploy, naming the setting and the environment, and the binary refuses it at boot. Values that were accepted before keep working: a duration stays a number in its unit, and no bound was added that the plugin did not already enforce. Needs platform 1.22 and SDK v0.3.
+
+### Typed configuration
+
+The settings say what a value must be (platform 1.22, SDK v0.3):
+`client_cert_path` and `client_key_path` are file paths, and
+`dial_timeout_seconds` an int in seconds, at least 0. `w17ctl secrets list
+--check` and `secrets fetch` refuse a value its type refuses, and the binary
+refuses it at boot, naming the variable. Needs the w17 0.3 codegen
+(`requires_w17 >=1.22`).
+
+## 0.3.0-rc.2
+
+### Requires the 0.3 SDK
+
+`requires_sdk` names the SDK release of the 0.3 line. 0.3.0-rc.1 still named
+v0.1.0-rc.73, so `w17ctl plugin dev` pinned an engine of another line.
+
+### Typed request metadata
+
+The plugin reads and writes request metadata through the SDK's typed
+interface (`lib/reqmeta`) instead of grpc-go's metadata API. It needs the
+w17 0.3 SDK and codegen.
+
+The relay's servers parse request metadata as a trusted w17 tier does, and
+its clients send through the SDK's serializer.
+
+A refusal's operator copy (the gRPC status message) is prefixed with the
+method the call serves, read from the call (`grpcerr.User`), instead of a
+name the handler spelled out.
+
 ## 0.3.0-rc.1
 
 ### golang.org/x/net 0.64.0

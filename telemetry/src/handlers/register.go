@@ -23,7 +23,7 @@ func Register(cfg *gen.EnvConfig, registry gen.HandlerRegistry) error {
 		return err
 	}
 	if o.TracesURL == "" && o.MetricsURL == "" {
-		log.Printf("telemetry plugin: no OTLP endpoint is set (<DOMAIN>_TELEMETRY_ENDPOINT, OTEL_EXPORTER_OTLP_ENDPOINT or W17_OTEL_ENDPOINT) — nothing is pushed; /metrics is served on the exporter listener")
+		log.Printf("telemetry plugin: no OTLP endpoint is set (the plugin's endpoint setting, OTEL_EXPORTER_OTLP_ENDPOINT or W17_OTEL_ENDPOINT) — nothing is pushed; /metrics is served on the exporter listener")
 	}
 	e := telemetry.New(o)
 	if err := registry.RegisterExporter(telemetry.Name, e); err != nil {
