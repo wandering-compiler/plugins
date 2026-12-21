@@ -406,8 +406,8 @@ var orgScopeByKind func(ctx context.Context, h *AuthServiceHandler, userID strin
 // the SDK that ships org_from), spelled here so the plugin builds against
 // an SDK from before them.
 const (
-	orgFromHeader  = "x-w17-org-from"
-	hostHeader     = "x-w17-host"
+	orgFromHeader  = principal.OrgFromKey
+	hostHeader     = principal.HostKey
 	orgFromHost    = "host"
 	orgFromDefault = "default"
 )

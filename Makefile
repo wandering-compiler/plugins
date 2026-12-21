@@ -45,8 +45,13 @@ plugins-exist:
 #
 # SKIP_GEN=1 uses the src/gen already there instead: CI generates once, then
 # runs the checks, rather than asking the console again for each of them.
+#
+# The engine is the one of the plugin's line (tools/plugin-engine.sh).
 gen: plugins-exist
-	@for p in $(PLUGINS); do $(W17CTL) plugin gen "$$p" || exit 1; done
+	@for p in $(PLUGINS); do \
+		engine=$$(tools/plugin-engine.sh "$$p") || exit 1; \
+		$(W17CTL) plugin gen "$$p" --codegen-version "$$engine" || exit 1; \
+	done
 
 GEN_FIRST = $(if $(SKIP_GEN),plugins-exist,gen)
 
@@ -189,7 +194,7 @@ check-published-tests: plugins-exist
 		work="$$(mktemp -d)"; trap 'rm -rf "$$work"' EXIT; \
 		$(W17CTL) plugin render "$$p" --out "$$work/$$p" >/dev/null || exit 1; \
 		find "$$work/$$p" -name '*.src' -exec sh -c 'mv "$$1" "$${1%.src}"' _ {} \; ; \
-		$(W17CTL) plugin gen "$$work/$$p" >/dev/null || { echo "!! $$p: src/gen does not generate from the released form"; exit 1; }; \
+		$(W17CTL) plugin gen "$$work/$$p" --codegen-version "$$(tools/plugin-engine.sh "$$p")" >/dev/null || { echo "!! $$p: src/gen does not generate from the released form"; exit 1; }; \
 		echo ">> $$p: tests from the released form"; \
 		(cd "$$work/$$p/src" && $(GO) test -count=1 ./... >"$$work/test.out" 2>&1) || { \
 			echo "!! $$p's tests fail from the released form:"; \

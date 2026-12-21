@@ -30,8 +30,10 @@ release_shape() {
 	manifest="$(sed -n 's/^version:[[:space:]]*//p' "$p/plugin.yaml" | head -1 | tr -d "\"' ")"
 	top="$(grep -m1 '^## ' "$p/CHANGELOG.md" 2>/dev/null || true)"
 	[ "$top" = "## $manifest" ] || { echo "!! $p/CHANGELOG.md opens with '$top', the manifest releases $manifest" >&2; return 1; }
-	# The manifest's version line is the only one a release changes.
-	manifest_edits="$(git diff --no-renames -U0 "$BASE"...HEAD -- "$p/plugin.yaml" | grep -E '^[-+]' | grep -vE '^(\+\+\+|---) ' | grep -vE '^[-+]version:' || true)"
+	# The manifest's version and requires_sdk lines are the only ones a release
+	# changes: tools/release-pr.sh sets requires_sdk to the SDK of the version's
+	# line (0.3.0-rc.1 went out naming SDKs of older lines).
+	manifest_edits="$(git diff --no-renames -U0 "$BASE"...HEAD -- "$p/plugin.yaml" | grep -E '^[-+]' | grep -vE '^(\+\+\+|---) ' | grep -vE '^[-+](version|requires_sdk):' || true)"
 	if [ -n "$manifest_edits" ]; then
 		echo "!! a release pull request changes only the version in $p/plugin.yaml; this one also changes:" >&2
 		printf '%s\n' "$manifest_edits" >&2

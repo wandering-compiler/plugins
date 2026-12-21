@@ -106,6 +106,10 @@ service whose image the project chooses, three identities minted at deploy time
 a `register`/`unregister_sql` pair that maintains the live relay row `local`
 (the upsert targets the unique index over `name` and `ended_key`; unregister
 ends the row, as `DeleteRelay` does, and deletes nothing).
+A check (`verify: lease`) runs `relay probe` on the network of the project's
+new version before traffic moves to it: a real lease, so a relay no caller in
+the stack can reach fails the deploy instead of going out green
+(`interaction/deploy-verify-lease`).
 
 **Running the relay in production.** The relay binary is `cmd/relay`; the
 sandbox's Dockerfile builds it, and nothing about the image is dev-only — the
@@ -135,6 +139,11 @@ sandbox's wiring is (an identity minted in the container, lost on `down`).
      `RELAY_CONTROL_PLANE_FINGERPRINT`, publishing only the callers port;
   6. register the relay on the Relays page (its management address and the
      fingerprint from step 2).
+  7. check it from where the callers run: `relay probe --management <management
+     address> --relay-fingerprint <relay fingerprint> --identity <control-plane
+     dir>` takes one real lease (ScheduleTask as the control plane, the grant's
+     address dialled as a caller dials it, the ticket redeemed with a health
+     call a worker answers) and exits non-zero when any step fails.
 
 **Callers in the same stack.** A grant carries the public address
 (`address`) and, from a relay told one, the address on its own network
@@ -534,6 +543,7 @@ other plugins it meets.
 | `interaction/auth-cluster-decided-by` | auth × Ban registry | `BanWorkers`/`UnbanWorkers` read the user id from the gateway's verified principal envelope (field 2). Without a principal (no auth plugin, or an unauthenticated route) every decision is refused. | `TestDecideWorkers_RecordsTheSignedInCaller`, `TestDecideWorkers_RefusesWithoutACaller` |
 | `interaction/gateway-acl-only-gate` | Gateway ACL × every RPC | The plugin authorizes no caller itself: ScheduleTask, the reservation RPCs, IssueRegistrationCode, CheckWorkers, DrainRelay and the registry mutations are protected only by the project's ACL. A project MUST gate the operator RPCs (registration codes, drain, ban, relay CRUD) to operators, and MUST NOT expose them to the callers that place work. | none (live only) |
 | `interaction/deploy-registers-local` | deploy block × Relay registry | A deploy upserts the live row `local` with the minted fingerprint, refreshes it on re-mint, and ends it (never deletes it) when the environment stops deploying the relay; a later deploy registers a new live `local`. | none (live only) |
+| `interaction/deploy-verify-lease` | deploy block × ScheduleTask × workers | Before traffic moves to a new version, the deploy takes one real lease from that version's network: ScheduleTask with the control plane's certificate at the registered management address, the grant's address dialled (internal first) pinned to its fingerprint, the ticket redeemed with `grpc.health.v1`, which every `workerconn` worker answers unless the project registers its own. Any failure fails the deploy. The probe sends no ban set (an empty one would lift every ban). | `TestProbe_TakesARealLease`, `TestProbe_FailsWithoutAWorker`, `TestProbe_RefusesAWrongPin`, `TestRegisterHealth`; the render: platform `TestRender_PluginCheckRunsBeforeTheSwitch` |
 | `interaction/deploy-issue-worker-fresh-key` | deploy block × Ban registry | A worker issued by `issue-worker` gets a new key and therefore a new identity, so a ban on the previous worker's key does not carry to it. | `TestIssueWorker_ANewWorkerIsANewIdentityAndEscapesNoBan` (a new state directory is a new key the ban set admits; re-issued into its own directory the worker keeps its key and its ban) |
 
 ### Cross-cutting invariants
