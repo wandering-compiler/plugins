@@ -136,7 +136,7 @@ func TestOAuthExchange_IsNotChallengedForTheSecondFactor(t *testing.T) {
 		},
 		identity: &pb.OAuthIdentity{Id: "id-existing", UserId: "u-existing"},
 	}
-	h := &AuthServiceHandler{Query: m, Mutation: m, PasswordHash: testPasswordSettings()}
+	h := &AuthServiceHandler{Query: m, Mutation: m, PasswordHash: testPasswordSettings(), OAuthRedirectBase: testRedirectBase}
 	cb, err := h.OAuthCallback(context.Background(), &pb.OAuthCallbackReq{Provider: "google", Code: "c", State: testState(t, "csec", "google", "")})
 	if err != nil {
 		t.Fatalf("callback: %v", err)

@@ -168,7 +168,13 @@ env:
     type: url
     schemes: [https, http]
     default: ""
-    description: "The public origin the OAuth callback is reachable at (scheme, host, port: e.g. https://app.example.com), used to build redirect_uri (oauth feature). Empty = derived from the request host. A 0.3 gateway adds its REST surface's prefix after it, so redirect_uri is the route the gateway serves (https://app.example.com/api/v1/auth/oauth/<provider>/callback) — register that URL with the provider. Below 0.3 the gateway does not send the prefix: write it into this value (https://app.example.com/api/v1); it is not added twice."
+    description: "The public origin the OAuth callback is reachable at (scheme, host, port: e.g. https://app.example.com; a development stack: http://localhost:<port>), used to build redirect_uri (oauth feature). REQUIRED with the oauth feature: the boot refuses it empty, because the callback URL is never built from the request's Host (a header the caller writes). A 0.3 gateway adds its REST surface's prefix after it, so redirect_uri is the route the gateway serves (https://app.example.com/api/v1/auth/oauth/<provider>/callback) — register that URL with the provider. Below 0.3 the gateway does not send the prefix: write it into this value (https://app.example.com/api/v1); it is not added twice."
+  - name: oauth_provider_allow
+    type: enum
+    list: true
+    choices: [private, loopback, link_local]
+    default: ""
+    description: "The address classes beyond the public internet an OAuth provider's token and userinfo URLs may resolve to (oauth feature): private (RFC 1918, fc00::/7, 100.64.0.0/10), loopback, link_local — comma-separated. Empty (the default) = public addresses only. The provider URLs are a row an administrator edits, so the plugin fetches them through the SDK's egress guard: every dial is checked on the address actually dialled (after DNS, so a rebinding name is caught), no redirect is followed and no proxy is taken from the environment. Set private for a provider on the deployment's own network (a Keycloak beside the app); a development stack whose fake provider is a container sets private too, or loopback for one on the host."
   - name: invite_only
     type: bool
     default: "true"

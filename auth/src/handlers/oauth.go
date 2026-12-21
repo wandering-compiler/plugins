@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -20,6 +21,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
+	"github.com/wandering-compiler/sdk/go/lib/egress"
 	"github.com/wandering-compiler/sdk/go/lib/reqmeta"
 	distxpb "github.com/wandering-compiler/sdk/go/pb/common/distx"
 	"github.com/wandering-compiler/sdk/go/service/tx/distx"
@@ -57,7 +59,30 @@ func eraseOAuthData(ctx context.Context, h *AuthServiceHandler, userID, _, _ str
 // oauthHTTPClient performs the outbound token-exchange + userinfo calls.
 // A package var (not a handler field) so tests can point it at a fake IdP
 // without threading config; the per-provider URLs come from the row.
-var oauthHTTPClient = &http.Client{Timeout: 15 * time.Second}
+//
+// The URLs come from a row an administrator edits (or the project's code
+// upserts), so they are data, not the deployment's configuration: the
+// client is the SDK's egress guard (egress.GuardedHTTPClient), which
+// refuses a dial to a loopback, private, link-local or metadata address —
+// checked on the address actually dialled, after resolution, so DNS
+// rebinding does not get past it — follows no redirect and takes no proxy
+// from the environment. Without it, whoever may edit a provider row could
+// point the token exchange at http://169.254.169.254/ or an internal
+// service, and the plugin would POST the client secret and the code there.
+// A provider on an internal network (a Keycloak beside the app) is allowed
+// by name of its address class: oauth_provider_allow (checkOAuthConfig).
+var oauthHTTPClient = mustGuardedClient()
+
+// oauthHTTPTimeout bounds one call to a provider.
+const oauthHTTPTimeout = 15 * time.Second
+
+func mustGuardedClient() *http.Client {
+	c, err := egress.GuardedHTTPClient(oauthHTTPTimeout)
+	if err != nil {
+		panic(err) // no classes given: cannot fail
+	}
+	return c
+}
 
 const (
 	defaultSubjectPath = "sub"
@@ -136,9 +161,13 @@ func (h *AuthServiceHandler) OAuthAuthorizeURL(ctx context.Context, req *pb.OAut
 	if err != nil {
 		return nil, oauthRefusal(err)
 	}
+	redirectURI, err := h.oauthRedirectURI(ctx, p.GetName())
+	if err != nil {
+		return nil, oauthRefusal(err)
+	}
 	q := url.Values{}
 	q.Set("client_id", p.GetClientId())
-	q.Set("redirect_uri", h.oauthRedirectURI(ctx, p.GetName()))
+	q.Set("redirect_uri", redirectURI)
 	q.Set("response_type", "code")
 	if s := p.GetScopes(); s != "" {
 		q.Set("scope", s)
@@ -401,25 +430,65 @@ func (h *AuthServiceHandler) loadEnabledProvider(ctx context.Context, name strin
 	return p, nil
 }
 
-// oauthRedirectURI builds the callback URL the IdP returns to. Uses the
-// configured public base when set, else derives scheme+host from the
-// forwarded request metadata (best-effort), then the REST surface's prefix
-// the gateway serves the callback under (x-w17-rest-prefix, e.g. /api/v1),
-// so the URL is the route the gateway actually has. A base that already
-// ends with that prefix (written that way for a gateway that does not send
-// it) does not get it twice. Must be identical at authorize + callback time
-// (the IdP matches it).
-func (h *AuthServiceHandler) oauthRedirectURI(ctx context.Context, provider string) string {
+// oauthRedirectURI builds the callback URL the IdP returns to: the
+// configured public base (oauth_redirect_base), then the REST surface's
+// prefix the gateway serves the callback under (x-w17-rest-prefix, e.g.
+// /api/v1), so the URL is the route the gateway actually has. A base that
+// already ends with that prefix (written that way for a gateway that does
+// not send it) does not get it twice. Must be identical at authorize +
+// callback time (the IdP matches it).
+//
+// The origin comes from configuration only, never from the request: a
+// redirect_uri built from the Host (or X-Forwarded-Host) the request
+// claims is a callback on a host an attacker named, and the only thing
+// standing between that and a stolen code was each provider's exact match
+// against its registered URIs — a match some providers loosen (a prefix, a
+// wildcard subdomain, a localhost exception). The boot refuses an oauth
+// activation without a base (checkOAuthConfig); an empty one here is the
+// same misconfiguration, refused rather than answered with a relative URL.
+func (h *AuthServiceHandler) oauthRedirectURI(ctx context.Context, provider string) (string, error) {
 	base := strings.TrimRight(h.OAuthRedirectBase, "/")
 	if base == "" {
-		if host := hostFromMeta(ctx); host != "" {
-			base = "https://" + host
-		}
+		return "", errOAuthRedirectBaseMissing
 	}
 	if prefix := restPrefixFromMeta(ctx); prefix != "" && !strings.HasSuffix(base, prefix) {
 		base += prefix
 	}
-	return base + "/auth/oauth/" + provider + "/callback"
+	return base + "/auth/oauth/" + provider + "/callback", nil
+}
+
+// errOAuthRedirectBaseMissing: oauth_redirect_base is unset, so there is no
+// origin to build the callback URL on.
+var errOAuthRedirectBaseMissing = errors.New("oauth_redirect_base is not set: the OAuth callback URL is built from configuration only, never from the request's host")
+
+// checkOAuthConfig refuses the boot of an oauth activation without
+// oauth_redirect_base (the callback URL's origin — see oauthRedirectURI), or
+// with one that is not an absolute http(s) URL with a host and nothing after
+// its path; and builds the provider client from oauth_provider_allow.
+func checkOAuthConfig(h *AuthServiceHandler) error {
+	base := strings.TrimSpace(h.OAuthRedirectBase)
+	if base == "" {
+		return errors.New("auth plugin: oauth_redirect_base is required with the oauth feature: the callback URL the provider " +
+			"returns to is built from it, never from the request's host (a Host header names whatever the caller likes). " +
+			"Set it to the public origin the gateway is reachable at, e.g. https://app.example.com (a development stack: " +
+			"http://localhost:<port>), and register <base>[/api/v1]/auth/oauth/<provider>/callback with each provider")
+	}
+	u, err := url.Parse(base)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return fmt.Errorf("auth plugin: oauth_redirect_base %q is not an absolute http(s) origin (scheme://host[:port][/path], no credentials, query or fragment)", base)
+	}
+	if strings.TrimSpace(h.OAuthProviderAllow) != "" {
+		c, err := egress.GuardedHTTPClient(oauthHTTPTimeout, strings.FieldsFunc(h.OAuthProviderAllow, func(r rune) bool { return r == ',' || r == ' ' })...)
+		if err != nil {
+			return fmt.Errorf("auth plugin: oauth_provider_allow: %w", err)
+		}
+		oauthHTTPClient = c
+	}
+	return nil
+}
+
+func init() {
+	configChecks = append(configChecks, checkOAuthConfig)
 }
 
 // restPrefixFromMeta is the URL prefix of the REST surface the request came
@@ -458,44 +527,6 @@ func validPathPrefix(p string) bool {
 	return true
 }
 
-// hostFromMeta is the host the request arrived on, as the gateway forwards
-// it: x-w17-host first (the gateway's own stamp — the Host header, or
-// X-Forwarded-Host from a trusted proxy; the edge strips a client's copy),
-// else x-forwarded-host (a REST surface that propagates Host forwards it
-// under that name: gRPC owns `host`, the backend's own address, which is why
-// reading `host` never saw the browser's). Only a plain host[:port] is
-// taken; anything else is no host. Empty when absent.
-func hostFromMeta(ctx context.Context) string {
-	in := reqmeta.From(ctx)
-	for _, v := range []string{in.Host(), firstOf(in.Header("x-forwarded-host"))} {
-		if v == "" {
-			continue
-		}
-		// X-Forwarded-Host may list every hop: the first is the client's.
-		h := strings.ToLower(strings.TrimSpace(strings.Split(v, ",")[0]))
-		if validHost(h) {
-			return h
-		}
-	}
-	return ""
-}
-
-// validHost reports whether h is a host name or address with an optional
-// port, and nothing else a URL could be bent with.
-func validHost(h string) bool {
-	if h == "" || len(h) > 253 {
-		return false
-	}
-	for _, c := range h {
-		switch {
-		case c >= 'a' && c <= 'z', c >= '0' && c <= '9', c == '.', c == '-', c == ':', c == '[', c == ']':
-		default:
-			return false
-		}
-	}
-	return true
-}
-
 // exchangeCode POSTs the authorization code to the provider's token
 // endpoint and returns the decoded token response.
 func (h *AuthServiceHandler) exchangeCode(ctx context.Context, p *pb.OAuthProvider, code, verifier string) (*oauthTokenResp, error) {
@@ -503,11 +534,15 @@ func (h *AuthServiceHandler) exchangeCode(ctx context.Context, p *pb.OAuthProvid
 	if err != nil {
 		return nil, err
 	}
+	redirectURI, err := h.oauthRedirectURI(ctx, p.GetName())
+	if err != nil {
+		return nil, err
+	}
 	form := url.Values{}
 	form.Set("grant_type", "authorization_code")
 	form.Set("code", code)
 	form.Set("code_verifier", verifier)
-	form.Set("redirect_uri", h.oauthRedirectURI(ctx, p.GetName()))
+	form.Set("redirect_uri", redirectURI)
 	form.Set("client_id", p.GetClientId())
 	form.Set("client_secret", secret)
 

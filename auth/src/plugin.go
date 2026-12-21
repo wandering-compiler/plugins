@@ -89,8 +89,9 @@ func RegisterPlugin(cfg *gen.EnvConfig, registry gen.HandlerRegistry, clients ge
 		PublicSessionTTLSeconds: cfg.PublicSessionTtlSeconds,
 
 		// oauth knob (ignored unless the `oauth` feature is staged).
-		OAuthRedirectBase: cfg.OauthRedirectBase,
-		OAuthLinkOnly:     !cfg.OauthCreateAccounts,
+		OAuthRedirectBase:  cfg.OauthRedirectBase,
+		OAuthProviderAllow: cfg.OauthProviderAllow,
+		OAuthLinkOnly:      !cfg.OauthCreateAccounts,
 
 		// Reset / verification token lifetimes (<=0 → the handler file's
 		// default; ignored unless the matching feature is staged).

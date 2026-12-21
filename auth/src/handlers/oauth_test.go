@@ -337,7 +337,7 @@ func TestOAuthCallback_DropsUnsafeRedirect(t *testing.T) {
 		Id: "p9", Name: "google", ClientId: "cid", Secret: "csec",
 		TokenUrl: srv.URL + "/token", UserinfoUrl: srv.URL + "/userinfo", Enabled: true,
 	}}
-	h := &AuthServiceHandler{Query: m, Mutation: m, PasswordHash: testPasswordSettings()}
+	h := &AuthServiceHandler{Query: m, Mutation: m, PasswordHash: testPasswordSettings(), OAuthRedirectBase: testRedirectBase}
 
 	// Sign directly (simulating an old build that didn't validate) with an
 	// absolute redirect.
@@ -357,7 +357,7 @@ func TestOAuthCallback_EmptyClientSecret_Rejected(t *testing.T) {
 	m := &oauthMock{provider: &pb.OAuthProvider{
 		Name: "google", ClientId: "cid", ClientSecret: "", Enabled: true,
 	}}
-	h := &AuthServiceHandler{Query: m, Mutation: m, PasswordHash: testPasswordSettings()}
+	h := &AuthServiceHandler{Query: m, Mutation: m, PasswordHash: testPasswordSettings(), OAuthRedirectBase: testRedirectBase}
 	// Even an attacker-forged state signed with the empty key must not be
 	// accepted — the provider is refused before verification.
 	forged := "eyJ4IjoieSJ9." + oauthStateSig("", "eyJ4IjoieSJ9")
@@ -393,7 +393,7 @@ func TestOAuthCallback_UserinfoPath_CreatesUser(t *testing.T) {
 		Id: "p1", Name: "google", ClientId: "cid", Secret: "csec",
 		TokenUrl: srv.URL + "/token", UserinfoUrl: srv.URL + "/userinfo", Enabled: true,
 	}}
-	h := &AuthServiceHandler{Query: m, Mutation: m, PasswordHash: testPasswordSettings()}
+	h := &AuthServiceHandler{Query: m, Mutation: m, PasswordHash: testPasswordSettings(), OAuthRedirectBase: testRedirectBase}
 
 	state := testState(t, "csec", "google", "/welcome")
 	resp, err := h.OAuthCallback(context.Background(), &pb.OAuthCallbackReq{Provider: "google", Code: "auth-code", State: state})
@@ -436,7 +436,7 @@ func TestOAuthCallback_AProviderVerifiedAddressIsRecorded(t *testing.T) {
 		Id: "p1", Name: "google", ClientId: "cid", Secret: "csec",
 		TokenUrl: srv.URL + "/token", UserinfoUrl: srv.URL + "/userinfo", Enabled: true,
 	}}
-	h := &AuthServiceHandler{Query: m, Mutation: m, PasswordHash: testPasswordSettings()}
+	h := &AuthServiceHandler{Query: m, Mutation: m, PasswordHash: testPasswordSettings(), OAuthRedirectBase: testRedirectBase}
 	state := testState(t, "csec", "google", "")
 	resp, err := h.OAuthCallback(context.Background(), &pb.OAuthCallbackReq{Provider: "google", Code: "auth-code", State: state})
 	if err != nil {
@@ -460,7 +460,7 @@ func TestOAuthCallback_IDTokenPath(t *testing.T) {
 		Id: "p1", Name: "okta", ClientId: "cid", Secret: "csec",
 		TokenUrl: srv.URL + "/token", UserinfoUrl: "", Enabled: true, // no userinfo → decode id_token
 	}}
-	h := &AuthServiceHandler{Query: m, Mutation: m, PasswordHash: testPasswordSettings()}
+	h := &AuthServiceHandler{Query: m, Mutation: m, PasswordHash: testPasswordSettings(), OAuthRedirectBase: testRedirectBase}
 
 	resp, err := h.OAuthCallback(context.Background(), &pb.OAuthCallbackReq{Provider: "okta", Code: "c", State: state})
 	if err != nil {
@@ -508,7 +508,7 @@ func TestOAuthCallback_GitHubNumericId(t *testing.T) {
 		TokenUrl: srv.URL + "/token", UserinfoUrl: srv.URL + "/userinfo",
 		SubjectPath: "id", EmailPath: "email", Enabled: true,
 	}}
-	h := &AuthServiceHandler{Query: m, Mutation: m, PasswordHash: testPasswordSettings()}
+	h := &AuthServiceHandler{Query: m, Mutation: m, PasswordHash: testPasswordSettings(), OAuthRedirectBase: testRedirectBase}
 	state := testState(t, "csec", "github", "")
 	resp, err := h.OAuthCallback(context.Background(), &pb.OAuthCallbackReq{Provider: "github", Code: "c", State: state})
 	if err != nil {
@@ -529,7 +529,7 @@ func TestOAuthCallback_ExistingIdentity_ReusesUser(t *testing.T) {
 		},
 		identity: &pb.OAuthIdentity{Id: "id-existing", UserId: "u-existing"},
 	}
-	h := &AuthServiceHandler{Query: m, Mutation: m, PasswordHash: testPasswordSettings()}
+	h := &AuthServiceHandler{Query: m, Mutation: m, PasswordHash: testPasswordSettings(), OAuthRedirectBase: testRedirectBase}
 	state := testState(t, "csec", "google", "")
 	resp, err := h.OAuthCallback(context.Background(), &pb.OAuthCallbackReq{Provider: "google", Code: "c", State: state})
 	if err != nil {
@@ -549,7 +549,7 @@ func TestOAuthCallback_BadState_Unauthenticated(t *testing.T) {
 		Name: "google", Secret: "csec", TokenUrl: srv.URL + "/token",
 		UserinfoUrl: srv.URL + "/userinfo", Enabled: true,
 	}}
-	h := &AuthServiceHandler{Query: m, Mutation: m, PasswordHash: testPasswordSettings()}
+	h := &AuthServiceHandler{Query: m, Mutation: m, PasswordHash: testPasswordSettings(), OAuthRedirectBase: testRedirectBase}
 	if _, err := h.OAuthCallback(context.Background(), &pb.OAuthCallbackReq{Provider: "google", Code: "c", State: "forged.sig"}); err == nil {
 		t.Error("a forged state must fail the callback")
 	}
@@ -570,7 +570,7 @@ func TestOAuthCallback_UnverifiedEmail_RefusesLinkToExisting(t *testing.T) {
 		},
 		userByEmail: &pb.User{Id: "victim-123", Email: "victim@corp.com"}, // pre-existing account
 	}
-	h := &AuthServiceHandler{Query: m, Mutation: m, PasswordHash: testPasswordSettings()}
+	h := &AuthServiceHandler{Query: m, Mutation: m, PasswordHash: testPasswordSettings(), OAuthRedirectBase: testRedirectBase}
 	state := testState(t, "csec", "google", "")
 	_, err := h.OAuthCallback(context.Background(), &pb.OAuthCallbackReq{Provider: "google", Code: "c", State: state})
 	if err == nil {
@@ -598,7 +598,7 @@ func TestOAuthCallback_VerifiedEmail_LinksToExisting(t *testing.T) {
 		// Without it this exercises the refusal, not the link.
 		userByEmail: &pb.User{Id: "user-77", Email: "user@corp.com", EmailVerifiedAt: timestamppb.Now()},
 	}
-	h := &AuthServiceHandler{Query: m, Mutation: m, PasswordHash: testPasswordSettings()}
+	h := &AuthServiceHandler{Query: m, Mutation: m, PasswordHash: testPasswordSettings(), OAuthRedirectBase: testRedirectBase}
 	state := testState(t, "csec", "google", "")
 	resp, err := h.OAuthCallback(context.Background(), &pb.OAuthCallbackReq{Provider: "google", Code: "c", State: state})
 	if err != nil {

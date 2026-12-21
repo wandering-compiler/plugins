@@ -246,8 +246,14 @@ type AuthServiceHandler struct {
 
 	// oauth knob (set from env in RegisterPlugin; read only by
 	// handlers/oauth.go). Public base URL the callback is reachable at;
-	// empty → derived from the request Host.
+	// required with the oauth feature (the boot refuses it empty — the
+	// callback URL is never built from the request's Host).
 	OAuthRedirectBase string // oauth_redirect_base
+	// OAuthProviderAllow (oauth_provider_allow): the address classes beyond
+	// the public internet a provider's token/userinfo URL may resolve to —
+	// "private", "loopback", "link_local", comma-separated. Empty = public
+	// addresses only (handlers/oauth.go, the SDK egress guard).
+	OAuthProviderAllow string
 	// OAuthLinkOnly (oauth_create_accounts=false): an identity provider only
 	// signs in and links an account that exists; an identity with no account
 	// is refused (OAUTH_NO_ACCOUNT) instead of registered. The zero value is
