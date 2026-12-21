@@ -67,6 +67,13 @@ func (q relayQuery) GetRelay(_ context.Context, in *pb.GetRelayReq, _ ...grpc.Ca
 	return q.t.relay, nil
 }
 
+// ListRelays answers the ban delivery the plugin starts at registration: no
+// relay to hand the set to, so the start does not reach one and the calls the
+// tests count are their own.
+func (q relayQuery) ListRelays(_ context.Context, _ *pb.ListRelaysReq, _ ...grpc.CallOption) (*pb.ListRelaysResp, error) {
+	return &pb.ListRelaysResp{}, nil
+}
+
 type relayMutation struct {
 	pb.RelayMutationClient
 	t *tables

@@ -43,7 +43,7 @@ const (
 	// dpopJKTKey is the possession thumbprint the gateway stamps — metadata
 	// key on a mint request, AuthReq header key on Authenticate (lower-case,
 	// as the gateway folds header names).
-	dpopJKTKey = "x-w17-dpop-jkt"
+	dpopJKTKey = principal.MintKeyMetadataKey
 
 	// dpopScheme is the Authorization scheme of a bound token (RFC 9449 §7.1).
 	// A bound token presented under any other scheme is refused: the gateway
@@ -55,12 +55,12 @@ const (
 	// gateway-owned (x-w17-*, stripped from client input), set only by the
 	// MCP surface, whose clients keep the OAuth 2.1 flow without DPoP. With
 	// it, a proofless request may present an mcp_only token.
-	surfaceKey = "x-w17-surface"
+	surfaceKey = principal.SurfaceKey
 	surfaceMCP = "mcp"
 	// mcpResourceKey is the OAuth resource the MCP surface serves, stamped
 	// by the gateway on a surface that is a protected resource
 	// (principal.MCPResourceKey).
-	mcpResourceKey = "x-w17-mcp-resource"
+	mcpResourceKey = principal.MCPResourceKey
 
 	// thumbprintLen is the length of an RFC 7638 SHA-256 thumbprint in
 	// base64url without padding (32 bytes → 43 characters).

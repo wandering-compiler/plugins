@@ -246,9 +246,9 @@ func TestPublicSessionTTL_TheManifestDefaultBootsWithShortSessions(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The entry's type parameters (unit, min, …) may sit between its type
-	// and its default.
-	m := regexp.MustCompile(`(?m)^  - name: public_session_ttl_seconds\n    type: int\n(?:    (?:unit|min|max): .*\n)*    default: "(-?\d+)"`).FindSubmatch(raw)
+	// The entry's other keys (unit:, since typed settings) may sit between
+	// its type and its default.
+	m := regexp.MustCompile(`(?m)^  - name: public_session_ttl_seconds\n    type: int\n(?:    [a-z_]+: [^\n]*\n)*?    default: "(-?\d+)"`).FindSubmatch(raw)
 	if m == nil {
 		t.Fatal("no public_session_ttl_seconds default in plugin.yaml")
 	}

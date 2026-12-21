@@ -1,5 +1,28 @@
 # agent — changelog
 
+## 0.3.0-rc.3
+
+### Settings say what they accept
+
+Each setting in `env:` now has a type beyond string, int and bool. Examples: one of a few choices, a URL of given schemes, a list of hosts, a duration in seconds or hours, an age public key, a currency code, a file path. On the 0.3 codegen line, `w17ctl secrets list --check` and `secrets fetch` refuse a value its type refuses before a deploy, naming the setting and the environment, and the binary refuses it at boot. Values that were accepted before keep working: a duration stays a number in its unit, and no bound was added that the plugin did not already enforce. Needs platform 1.22 and SDK v0.3.
+
+### Typed configuration (needs the w17 0.3 SDK)
+
+The settings say what a value must be (platform 1.22, SDK v0.3): `provider`
+is an enum (`azure_openai`), `endpoint` a URL, and `text_filter_timeout_seconds`
+and `request_timeout_seconds` ints in seconds. `w17ctl secrets list --check`
+and `secrets fetch` refuse a value its type refuses, and the binary refuses it
+at boot, naming the variable; `provider` now matches exactly (it was read
+case-insensitively). The plugin now needs the w17 0.3 SDK and codegen
+(`requires_sdk v0.3.0-rc.3`, `requires_w17 >=1.22`).
+
+## 0.3.0-rc.2
+
+### Requires the 0.3 SDK
+
+`requires_sdk` names the SDK release of the 0.3 line. 0.3.0-rc.1 still named
+v0.1.0-rc.24, so `w17ctl plugin dev` pinned an engine of another line.
+
 ## 0.3.0-rc.1
 
 ### Images for vision models in Complete and CompleteStream

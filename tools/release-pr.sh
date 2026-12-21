@@ -96,6 +96,21 @@ plan() {
 	fi
 }
 
+# sdk_for <version>: the SDK release a plugin of that version requires — the
+# newest go/ tag of the SDK on the same minor line, or $REQUIRES_SDK when it is
+# given. requires_sdk is what `w17ctl plugin dev` pins the engine by, and a
+# plugin built against a line's SDK (0.3: typed request metadata, no
+# OpenTelemetry) does not build on an older one: 0.3.0-rc.1 went out still
+# saying v0.1.0-rc.73 (cluster) and v0.2.2 (auth), so plugin dev generated
+# v0.2 code and smoke-built it against the 0.3 SDK.
+sdk_for() {
+	local want
+	if [ -n "${REQUIRES_SDK:-}" ]; then echo "v${REQUIRES_SDK#v}"; return; fi
+	want="$(line "$1")"
+	git ls-remote --tags --refs "${SDK_REPO_URL:-https://github.com/wandering-compiler/sdk.git}" "refs/tags/go/v$want.*" |
+		sed 's|.*refs/tags/go/v||' | grep -E "$VERRE" | newest | sed 's/^/v/'
+}
+
 declare -a PLUGINS VERSIONS MODES
 for p in "$@"; do
 	out="$(plan "$p")" || exit 1
@@ -132,6 +147,10 @@ collect() {
 	local fragments=("$p"/changes/*.md)
 	[ -f "$p/CHANGELOG.md" ] || printf '# %s — changelog\n' "$p" > "$p/CHANGELOG.md"
 	sed -i "s/^version:.*/version: $version/" "$p/plugin.yaml"
+	local sdk
+	sdk="$(sdk_for "$version")"
+	[ -n "$sdk" ] || { echo "!! no go/ tag of the SDK on the $(line "$version") line — tag the SDK first, or give REQUIRES_SDK" >&2; exit 1; }
+	sed -i "s/^requires_sdk:.*/requires_sdk: $sdk/" "$p/plugin.yaml"
 	if [ "$mode" = line ]; then
 		prev="$(git tag -l "$p/v*" | sed "s|^$p/v||" | grep -E "$VERRE" | grep -v -- -rc | newest || true)"
 		body="### The release for the w17 $(line "$version") line"$'\n\n'
