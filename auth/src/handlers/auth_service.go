@@ -229,6 +229,10 @@ type AuthServiceHandler struct {
 	TotpIssuer              string // otpauth:// issuer label (totp_issuer); empty → project/domain name
 	TwoFactorSecretKey      string // base64 32-byte key encrypting TOTP seeds at rest (two_factor_secret_key)
 
+	// CliLoopbackOff refuses a loopback redirect without a registered client
+	// (cli_loopback_redirects = false); the zero value is the default, on.
+	CliLoopbackOff bool
+
 	// oauth knob (set from env in RegisterPlugin; read only by
 	// handlers/oauth.go). Public base URL the callback is reachable at;
 	// required with the oauth feature (the boot refuses it empty — the

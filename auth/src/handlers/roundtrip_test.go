@@ -203,6 +203,10 @@ func (m consumeMock) ConsumeCliAuthCode(context.Context, *pb.ConsumeCliAuthCodeR
 	return nil, m.err
 }
 
+func (m consumeMock) MarkCliCodeReplayed(context.Context, *pb.MarkCliCodeReplayedReq, ...grpc.CallOption) (*pb.MarkCliCodeReplayedResp, error) {
+	return nil, m.err
+}
+
 func TestConsumePaths_ABadTokenIsAlwaysTheSameOpaqueRefusal(t *testing.T) {
 	notFound := status.Error(codes.NotFound, "no rows")
 	for _, tc := range []struct {

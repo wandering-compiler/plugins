@@ -1728,6 +1728,15 @@ message CliAuthCode {
   // bound to the CLI's own key, never to this one. NULL when the approving
   // session is bound to no device, and on a code minted before this column.
   string approved_by_device_id = 11 [(w17.field) = { type: UUID, null: true }, (w17.db.column) = { fk: "@module.Device", deletion_rule: BLOCK }];
+  // public_computer — the approving session was signed in with "this is a
+  // public computer"; the session CliToken mints is one too.
+  bool public_computer = 12 [(w17.field) = { default_auto: FALSE }];
+  // The session the code minted (its token hash), so a replay of the code
+  // ends it (OAuth 2.1 §4.1.3), and when the code was first presented again
+  // after its redemption. A replay that arrives before the session is
+  // recorded stamps replayed_at, and the redemption then mints nothing.
+  string session_token_hash = 13 [(w17.field) = { type: CHAR, max_len: 64, null: true }];
+  google.protobuf.Timestamp replayed_at = 14 [(w17.field) = { type: DATETIME, null: true }];
 }
 
 // ── oauth_server — the OAuth 2.1 authorization server ─────────

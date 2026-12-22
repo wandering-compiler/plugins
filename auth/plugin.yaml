@@ -120,6 +120,10 @@ env:
     unit: days
     default: "365"
     description: "How long (days) an approved MCP client stays connected at most (oauth_server); after it the user approves again. <= 0 falls back to 365."
+  - name: cli_loopback_redirects
+    type: bool
+    default: "true"
+    description: "Whether a cli_login code may be issued for a loopback redirect (http://127.0.0.1, [::1], localhost), which needs no registered client (RFC 8252: a CLI on the user's own machine). Set false in a deployment whose clients are all web apps: then only a registered (client_id, redirect_uri) is approved, and no unregistered program can be handed a session. w17ctl-style CLIs of the project stop signing in with it off."
   - name: oauth_dynamic_registration
     type: bool
     default: "true"

@@ -53,12 +53,15 @@ var (
 	// The device that approved the code was revoked during the code's life:
 	// the approval it gave is withdrawn with it.
 	errCliApproverRevoked = errors.New("cli auth: the approving device was revoked")
+	// The code was presented again while it was being redeemed.
+	errCliCodeReplayed = errors.New("cli auth: authorization code replayed")
 )
 
 // init adds the outcomes of CliToken's refusals to the sign-in history.
 func init() {
 	signInOutcomeRules = append(signInOutcomeRules,
 		outcomeRule{errCliVerifierInvalid, pb.SignInOutcome_SIGN_IN_OUTCOME_WRONG_CODE},
+		outcomeRule{errCliCodeReplayed, pb.SignInOutcome_SIGN_IN_OUTCOME_WRONG_CODE},
 		outcomeRule{errCliCodeInvalid, pb.SignInOutcome_SIGN_IN_OUTCOME_WRONG_CODE},
 		outcomeRule{errCliRedirectMismatch, pb.SignInOutcome_SIGN_IN_OUTCOME_WRONG_CODE},
 		outcomeRule{errCliClientAuthFailed, pb.SignInOutcome_SIGN_IN_OUTCOME_CLIENT_REFUSED},
@@ -110,6 +113,9 @@ func (h *AuthServiceHandler) CliAuthorize(ctx context.Context, req *pb.CliAuthor
 		// The approving browser's device, recorded on the CLI session as its
 		// approver. The CLI session itself is bound to the CLI's own key.
 		ApprovedByDeviceId: approving.GetDeviceId(),
+		// "This is a public computer" is the person's choice for this browser,
+		// and an app they reach from it runs in the same one.
+		PublicComputer: approving.GetPublicComputer(),
 	}); err != nil {
 		return nil, err
 	}
@@ -166,14 +172,18 @@ func (h *AuthServiceHandler) CliToken(ctx context.Context, req *pb.CliTokenReq) 
 		//
 		// Unauthenticated() classifies: a refusal stays opaque, an outage
 		// comes back as Unavailable rather than being dressed as a bad token.
+		if notFoundOK(err) == nil {
+			return nil, h.cliCodeRefused(ctx, req.GetCode(), err)
+		}
 		return nil, Unauthenticated(err)
 	}
 	userID := consumed.GetUserId()
 	attempt.userID = userID
 	if userID == "" {
 		// Zero rows matched the live-code WHERE → unknown / expired / used.
-		return nil, Unauthenticated(errCliCodeInvalid)
+		return nil, h.cliCodeRefused(ctx, req.GetCode(), errCliCodeInvalid)
 	}
+	attempt.publicComputer = consumed.GetPublicComputer()
 	// PKCE S256: the verifier must hash to the challenge the code was bound
 	// to at authorize time. Without this, a stolen code alone would mint a
 	// token (the whole point of PKCE — RFC 7636).
@@ -240,13 +250,52 @@ func (h *AuthServiceHandler) CliToken(ctx context.Context, req *pb.CliTokenReq) 
 	}
 	// Bound to the CLI's key (dev); the browser that approved the login is
 	// recorded beside it as the approver.
-	token, err := h.mintSession(ctx, attempt, userID, dev, expiresAt, consumed.GetApprovedByDeviceId())
+	var token string
+	err = h.inTx(ctx, func(txCtx context.Context) error {
+		var err error
+		if token, err = h.mintSession(txCtx, attempt, userID, dev, expiresAt, consumed.GetApprovedByDeviceId()); err != nil {
+			return err
+		}
+		// In the mint's transaction: a replay of this code finds the session,
+		// and one that came first (the code is spent before it is checked)
+		// leaves nothing to mint.
+		linked, err := h.Mutation.LinkCliSession(txCtx, &pb.LinkCliSessionReq{Id: consumed.GetId(), SessionTokenHash: sha256Hex(token)})
+		if notFoundOK(err) != nil {
+			return err
+		}
+		if err != nil || linked.GetId() == "" {
+			return errCliCodeReplayed
+		}
+		return nil
+	})
 	if err != nil {
 		// Classified like every other refusal here: an outage is reported as
 		// one, and no storage text reaches the CLI.
 		return nil, Unauthenticated(err)
 	}
-	return &pb.CliTokenResp{Token: token, UserId: userID}, nil
+	return &pb.CliTokenResp{Token: token, UserId: userID, ExpiresAt: expiresAt, PublicComputer: attempt.publicComputer}, nil
+}
+
+// cliCodeRefused answers a code that did not redeem. One already redeemed is a
+// copy in someone else's hands, and nobody can tell which of the two was the
+// client: the session it minted ends (OAuth 2.1 §4.1.3), as it does for the
+// oauth_server's codes. The caller gets the refusal of every other bad code;
+// a store that fails to end the session answers as an outage, so the replay
+// is not passed over in silence.
+func (h *AuthServiceHandler) cliCodeRefused(ctx context.Context, code string, cause error) error {
+	used, err := h.Mutation.MarkCliCodeReplayed(ctx, &pb.MarkCliCodeReplayedReq{CodeHash: sha256Hex(code)})
+	if err != nil {
+		if notFoundOK(err) == nil {
+			return Unauthenticated(cause) // never issued, or expired unredeemed
+		}
+		return Unauthenticated(err)
+	}
+	if hash := used.GetSessionTokenHash(); hash != "" {
+		if _, err := h.Mutation.RevokeCliCodeSession(ctx, &pb.RevokeCliCodeSessionReq{TokenHash: hash}); notFoundOK(err) != nil {
+			return Unauthenticated(err)
+		}
+	}
+	return Unauthenticated(cause)
 }
 
 // refuseRevokedApprover refuses a code whose approving device was revoked
@@ -399,8 +448,15 @@ func (h *AuthServiceHandler) authenticateClient(ctx context.Context, clientID, r
 // The refusal is the same for "no such client", "not registered for this
 // client" and "registration disabled": the caller must not learn which half
 // they got wrong.
+//
+// Loopback needs no registration while the deployment signs CLIs in
+// (cli_loopback_redirects, on by default); one whose clients are all web apps
+// turns it off, and no unregistered program is then approved a session.
 func (h *AuthServiceHandler) checkRedirectAllowed(ctx context.Context, clientID, redirect string) error {
 	if isLoopbackRedirect(redirect) {
+		if h.CliLoopbackOff {
+			return errCliRedirectUnsafe
+		}
 		return nil
 	}
 	if redirect == "" || clientID == "" {

@@ -52,7 +52,7 @@ func RegisterPlugin(cfg *gen.EnvConfig, registry gen.HandlerRegistry, clients ge
 		// Nil-safe defaults mirroring the manifest (two_factor_totp default
 		// true). The bundle's pluginwire normally populates cfg from env;
 		// this covers a direct RegisterPlugin caller (tests, co-host wiring).
-		cfg = &gen.EnvConfig{TwoFactorTotp: true}
+		cfg = &gen.EnvConfig{TwoFactorTotp: true, CliLoopbackRedirects: true}
 	}
 	pwSettings, err := resolvePasswordHashSettings(cfg)
 	if err != nil {
@@ -73,6 +73,7 @@ func RegisterPlugin(cfg *gen.EnvConfig, registry gen.HandlerRegistry, clients ge
 		// sets TwoFactorTotp from envBool(..., true), so the built-in TOTP
 		// verify path defaults ON.
 		TwoFactorTOTP:             cfg.TwoFactorTotp,
+		CliLoopbackOff:            !cfg.CliLoopbackRedirects,
 		TwoFactorScope:            cfg.TwoFactorScope,
 		DeliveryRecipient:         cfg.DeliveryRecipient,
 		TwoFactorPolicy:           cfg.TwoFactorPolicy,

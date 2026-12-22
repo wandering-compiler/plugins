@@ -1570,6 +1570,8 @@ message CreateCliAuthCodeReq {
   // The Device row the approving session is bound to (read with its expiry).
   // See CliAuthCode.approved_by_device_id. Empty (NULL) when it has none.
   string approved_by_device_id = 8 [(w17.field) = { type: UUID, null: true }];
+  // See CliAuthCode.public_computer.
+  bool public_computer = 9;
 }
 message CreateCliAuthCodeResp {
   option (w17.contrib.plugin_feature) = "cli_login";
@@ -1602,6 +1604,47 @@ message ConsumeCliAuthCodeResp {
   // The approving session's device; CliToken records it on the CLI session.
   // NULL (empty) when it had none. Declared so a SQL NULL scans.
   string approved_by_device_id = 6 [(w17.field) = { type: UUID, null: true }];
+  // The code's row, for LinkCliSession.
+  string id = 7;
+  // The approving session is a public-computer one: so is the minted one.
+  bool public_computer = 8;
+}
+
+// LinkCliSession — the session a code minted, recorded on the code in the
+// mint's transaction so a replay finds it. A code replayed since it was
+// redeemed matches no row, and the mint rolls back.
+message LinkCliSessionReq {
+  option (w17.contrib.plugin_feature) = "cli_login";
+  string id = 1 [(w17.field) = { type: UUID }];
+  string session_token_hash = 2 [(w17.field) = { type: CHAR, max_len: 64 }];
+}
+message LinkCliSessionResp {
+  option (w17.contrib.plugin_feature) = "cli_login";
+  string id = 1;
+}
+
+// MarkCliCodeReplayed — a redeemed code was presented again: stamped, and the
+// session it minted answered (empty when none is recorded yet). An unknown
+// code, or one that expired unredeemed, matches no row.
+message MarkCliCodeReplayedReq {
+  option (w17.contrib.plugin_feature) = "cli_login";
+  string code_hash = 1 [(w17.field) = { type: CHAR, max_len: 128 }];
+}
+message MarkCliCodeReplayedResp {
+  option (w17.contrib.plugin_feature) = "cli_login";
+  string id = 1;
+  string session_token_hash = 2 [(w17.field) = { type: CHAR, max_len: 64, null: true }];
+}
+
+// RevokeCliCodeSession — end the session a replayed code minted (reason
+// CODE_REPLAYED).
+message RevokeCliCodeSessionReq {
+  option (w17.contrib.plugin_feature) = "cli_login";
+  string token_hash = 1 [(w17.field) = { type: CHAR, max_len: 64 }];
+}
+message RevokeCliCodeSessionResp {
+  option (w17.contrib.plugin_feature) = "cli_login";
+  string token_id = 1;
 }
 
 // ── org_membership mutation request/response messages ───────
@@ -5124,7 +5167,8 @@ service AuthMutation {
           "client_id = :client_id, "
           "expires_at = :expires_at, "
           "session_expires_at = :session_expires_at, "
-          "approved_by_device_id = :approved_by_device_id "
+          "approved_by_device_id = :approved_by_device_id, "
+          "public_computer = :public_computer "
           "RETURNING id AS code.id, "
           "          user_id AS code.user_id, "
           "          code_hash AS code.code_hash, "
@@ -5135,7 +5179,10 @@ service AuthMutation {
           "          redirect_uri AS code.redirect_uri, "
           "          client_id AS code.client_id, "
           "          session_expires_at AS code.session_expires_at, "
-          "          approved_by_device_id AS code.approved_by_device_id"
+          "          approved_by_device_id AS code.approved_by_device_id, "
+          "          public_computer AS code.public_computer, "
+          "          session_token_hash AS code.session_token_hash, "
+          "          replayed_at AS code.replayed_at"
       }
     };
   }
@@ -5153,7 +5200,48 @@ service AuthMutation {
           "UPDATE @module.CliAuthCode SET "
           "consumed_at = NOW() "
           "WHERE code_hash = :code_hash AND consumed_at IS NULL AND expires_at > NOW() "
-          "RETURNING user_id, code_challenge, redirect_uri, client_id, session_expires_at, approved_by_device_id"
+          "RETURNING id, user_id, code_challenge, redirect_uri, client_id, session_expires_at, approved_by_device_id, public_computer"
+      }
+    };
+  }
+
+  // LinkCliSession and MarkCliCodeReplayed write the same row: whichever is
+  // second sees the first. Linked first, the replay reads the session and
+  // ends it; replayed first, the link matches nothing and no session is
+  // minted.
+  rpc LinkCliSession(LinkCliSessionReq) returns (LinkCliSessionResp) {
+    option (w17.contrib.plugin_feature_rpc) = "cli_login";
+    option (w17.db.method) = {
+      ops: {
+        name: "main"
+        dql:
+          "UPDATE @module.CliAuthCode SET session_token_hash = :session_token_hash "
+          "WHERE id = :id AND session_token_hash IS NULL AND replayed_at IS NULL RETURNING id"
+      }
+    };
+  }
+
+  rpc MarkCliCodeReplayed(MarkCliCodeReplayedReq) returns (MarkCliCodeReplayedResp) {
+    option (w17.contrib.plugin_feature_rpc) = "cli_login";
+    option (w17.db.method) = {
+      ops: {
+        name: "main"
+        dql:
+          "UPDATE @module.CliAuthCode SET replayed_at = NOW() "
+          "WHERE code_hash = :code_hash AND consumed_at IS NOT NULL RETURNING id, session_token_hash"
+      }
+    };
+  }
+
+  rpc RevokeCliCodeSession(RevokeCliCodeSessionReq) returns (RevokeCliCodeSessionResp) {
+    option (w17.contrib.plugin_feature_rpc) = "cli_login";
+    option (w17.db.method) = {
+      ops: {
+        name: "main"
+        dql:
+          "UPDATE @module.UserToken SET revoked_at = NOW(), revoke_reason = 14 "
+          "WHERE token_hash = :token_hash AND revoked_at IS NULL "
+          "RETURNING id AS token_id"
       }
     };
   }
