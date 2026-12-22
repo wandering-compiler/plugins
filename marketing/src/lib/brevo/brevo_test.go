@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/wandering-compiler/sdk/go/lib/egress"
 )
 
 type call struct {
@@ -389,5 +391,36 @@ func TestGetContact_ByTheUsersID(t *testing.T) {
 	}
 	if _, err := c.GetContact(context.Background(), "u-2"); !IsNotFound(err) {
 		t.Errorf("unknown contact = %v, want not found", err)
+	}
+}
+
+// The API key travels in a header Go copies onto a redirected request, so a
+// redirect is an answer here, never a second request.
+func TestClient_FollowsNoRedirect(t *testing.T) {
+	other := newStub(t, status(http.StatusOK, `{}`))
+	s := newStub(t, func(w http.ResponseWriter) {
+		w.Header().Set("Location", other.URL+"/stolen")
+		w.WriteHeader(http.StatusTemporaryRedirect)
+	})
+	c, _ := client(t, s)
+	if err := c.CreateContact(context.Background(), "u1", "", nil, nil); err == nil {
+		t.Error("a 307 was taken for success")
+	}
+	if len(other.calls) != 0 {
+		t.Fatalf("the redirect was followed with api-key %q", other.calls[0].key)
+	}
+}
+
+// The real API is https: a name that resolves inside the deployment is not
+// dialled.
+func TestNew_HTTPSRefusesInternalAddresses(t *testing.T) {
+	srv := httptest.NewTLSServer(http.NotFoundHandler())
+	defer srv.Close()
+	c, err := New(srv.URL, "k-1", 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.CreateContact(context.Background(), "u1", "", nil, nil); !egress.IsRefusedAddress(err) {
+		t.Fatalf("a loopback https base answered %v, want the address refused", err)
 	}
 }

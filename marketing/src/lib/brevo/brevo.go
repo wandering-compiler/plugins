@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/wandering-compiler/sdk/go/lib/egress"
 )
 
 // MaxBatchEvents and MaxBatchBytes are Brevo's limits on one
@@ -52,10 +54,21 @@ func New(base, key string, rps int) (*Client, error) {
 	if rps <= 0 {
 		return nil, fmt.Errorf("brevo: requests per second must be positive, got %d", rps)
 	}
+	// The SDK's guarded client: it follows no redirect (Go would carry the
+	// api-key header to wherever one points) and dials no private or loopback
+	// address — unless the base is plain http, a stub's address.
+	var allow []string
+	if u.Scheme == "http" {
+		allow = []string{"private", "loopback"}
+	}
+	hc, err := egress.GuardedHTTPClient(30*time.Second, allow...)
+	if err != nil {
+		return nil, err
+	}
 	return &Client{
 		base:  u.String(),
 		key:   key,
-		http:  &http.Client{Timeout: 30 * time.Second},
+		http:  hc,
 		gap:   time.Second / time.Duration(rps),
 		sleep: sleepCtx,
 	}, nil
