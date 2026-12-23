@@ -1190,7 +1190,10 @@ presets:
     # project gates the MCP surface (api_token roles) to control which of
     # its OWN tools an MCP token can reach.
     tools:
-      - { ref: AuthService.WhoAmI, feature: authenticate_turnkey }
+      # Its title and hints, for the directories of MCP servers: it only
+      # reads who the caller is.
+      - { ref: AuthService.WhoAmI, feature: authenticate_turnkey, title: "Who am I",
+          read_only: true, destructive: false, idempotent: true, open_world: false }
   rpc:
     # What this plugin offers OTHER domains' services, through the identity
     # domain's private surface ((w17.private_api), mutual TLS, callers
