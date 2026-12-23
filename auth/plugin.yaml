@@ -155,7 +155,7 @@ env:
   - name: totp_issuer
     type: string
     default: ""
-    description: "Issuer label shown in the authenticator app (the otpauth:// issuer). Empty = the account label carries no issuer prefix."
+    description: "The name the authenticator app shows the entry under (the otpauth:// issuer), before the account's address: your product's name. Empty = the host the enrolment arrived on (app.example.com), so the entry never shows the address alone."
   - name: two_factor_secret_key
     type: string
     default: ""
