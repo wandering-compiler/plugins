@@ -168,6 +168,17 @@ message ReserveTaskReq {
   // `w17-cluster-engine` header names another engine than this. Empty binds
   // nothing, as before the field existed.
   string engine = 2 [(w17.field) = { type: CHAR, max_len: 128, blank: true }];
+  // run is what the work's caller chose for this run, handed to the worker
+  // with it: the relay forwards each entry as the custom value
+  // `w17-cluster-run-<key>` on the call that redeems the grant, and drops
+  // any such value the caller sent itself — so the worker reads the word of
+  // whoever reserved (the console, for a codegen run), never the ticket
+  // holder's. Only the keys a relay knows are accepted (cache-versions,
+  // cache-ttl: the codegen output cache's bounds); a reservation naming any
+  // other is refused, so a setting is never silently dropped. Values are
+  // opaque to the pool, at most 64 bytes each. Empty: none, as before the
+  // field existed.
+  map<string, string> run = 3;
 }
 
 message GetReservationReq {
