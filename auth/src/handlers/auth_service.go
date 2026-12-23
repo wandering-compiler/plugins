@@ -226,7 +226,7 @@ type AuthServiceHandler struct {
 	// lifetime; an explicit value longer than the session lifetime is refused
 	// by ValidateConfig.
 	PublicSessionTTLSeconds int
-	TotpIssuer              string // otpauth:// issuer label (totp_issuer); empty → project/domain name
+	TotpIssuer              string // otpauth:// issuer label (totp_issuer); empty → the host the enrolment arrived on
 	TwoFactorSecretKey      string // base64 32-byte key encrypting TOTP seeds at rest (two_factor_secret_key)
 
 	// oauth knob (set from env in RegisterPlugin; read only by
