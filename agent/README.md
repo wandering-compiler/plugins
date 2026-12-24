@@ -11,6 +11,11 @@ own authorization.
 - `CompleteStream` sends the answer as the model writes it.
 - `RunAgent` runs a tool-calling loop whose tools your project serves.
 
+A user message of `Complete` or `CompleteStream` can carry pictures
+(`Message.images`) and PDF documents (`Message.documents`) for the model to
+read: a document is the file itself, so a scan or a photographed page works as
+well as a PDF with text. `RunAgent` takes neither.
+
 The provider is Azure OpenAI (`provider: azure_openai`). Activate the plugin in
 the domain that calls the model, then set its `endpoint` and `api_key`, and
 optionally `default_model` and the output and timeout limits. `plugin.yaml`
