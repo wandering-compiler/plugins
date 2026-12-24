@@ -1,5 +1,5 @@
 name: auth
-version: 0.3.0-rc.3
+version: 0.3.0-rc.4
 # 1.22 + SDK v0.3: the env entries carry semantic types (enum, url, host,
 # age_recipient, a unit).
 requires_w17: ">=1.22"
