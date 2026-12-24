@@ -3,7 +3,7 @@ version: 0.3.0-rc.3
 # 1.22 + SDK v0.3: the env entries carry semantic types (enum, url, host,
 # age_recipient, a unit).
 requires_w17: ">=1.22"
-requires_sdk: v0.3.0-rc.7
+requires_sdk: v0.3.0-rc.8
 
 # v3 — explicit Go module anchor. Staging text-rewrites every
 # occurrence of this prefix in handlers/ + lib/ source to the
