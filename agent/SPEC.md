@@ -93,7 +93,8 @@ which.
 - **Adds.** Business service `AgentService` with `Complete`,
   `CompleteStream`, `RunAgent`. Types `ModelSpec`, `Message` (text, and on a
   user message of Complete / CompleteStream `images`: `Image` data with its
-  media type or an https URL the provider fetches, `ImageDetail`), `ModelUsage`,
+  media type or an https URL the provider fetches, `ImageDetail`; and
+  `documents`: `Document`, a PDF's data with a filename), `ModelUsage`,
   `Status`, `IncompleteReason`, `ResponseFormat`, `ToolSpec`, `Limits`,
   `ToolCall`, `Activity`, `Finished`. No tables, no storage RPCs, no REST,
   MCP or admin preset, no events. The request fields `usage_scope` and
@@ -168,6 +169,8 @@ which.
 | `base/run-bounded-by-time` | A run MUST have an overall bound on wall time. Today each provider call is bounded, and each tool wait only when `tool_timeout_seconds` is set; the number of turns the caller sets is not. | Failure & configuration | none (gap 3) |
 | `base/images-user-complete-only` | Images MUST be accepted only on a user message of `Complete` / `CompleteStream`; `RunAgent`, an assistant message, more than 50 images per message, an image without data or url, data over 20 MiB or of a media type other than JPEG / PNG / WebP / GIF, and a url that is not https MUST be refused `INVALID_ARGUMENT` before any spend is admitted or a call made. | Security | `TestCheckImages` |
 | `base/images-on-the-wire` | A user message's images MUST reach the provider after its text as `input_image` parts: data as a `data:<media type>;base64,` URL, a url unchanged, the detail as `low` / `high` / `auto`; the plugin MUST NOT fetch a url itself; a message without images MUST keep its plain-text shape. | Consistency & concurrency | `TestWire_ImagesTravelAsInputImageParts`, `TestMessagesFrom_Images` |
+| `base/documents-user-complete-only` | PDF documents MUST be accepted only on a user message of `Complete` / `CompleteStream`; `RunAgent`, an assistant message, more than 50 documents per message, an empty document, data over 20 MiB, data with no `%PDF-` header in its first 1024 bytes (whatever `media_type` says), a `media_type` other than `application/pdf` or empty, and images and documents of one request over 50 MiB together MUST be refused `INVALID_ARGUMENT` before any spend is admitted or a call made. | Security | `TestCheckDocuments`, `TestCheckAttachments_ImagesAndDocumentsShareTheRequestLimit` |
+| `base/documents-on-the-wire` | A user message's documents MUST reach the provider after its images as `input_file` parts: the bytes as a `data:application/pdf;base64,` URL, the filename without its path or control characters (`document-<n>.pdf` when empty); a message with documents and no images MUST be a content list too. | Consistency & concurrency | `TestWire_DocumentsTravelAsInputFileParts`, `TestMessagesFrom_Documents` |
 
 **Gaps / suspected defects**
 

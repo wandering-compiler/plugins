@@ -32,7 +32,7 @@ func (h *AgentServiceHandler) CompleteStream(req *pb.CompleteReq, srv grpc.Serve
 		return err
 	}
 
-	if err := checkImages(req.GetMessages(), true); err != nil {
+	if err := checkAttachments(req.GetMessages(), true); err != nil {
 		return err
 	}
 	m := h.modelFor(req)
