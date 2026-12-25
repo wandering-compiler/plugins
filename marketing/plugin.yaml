@@ -1,5 +1,5 @@
 name: marketing
-version: 0.3.0-rc.3
+version: 0.3.0
 # 1.13: request_consumers and subscriptions; 1.17: a sandbox's build:; 1.23:
 # exporters (with system_events the records reach the plugin as a
 # system-events exporter, sdk lib/sysevents/exporter).
@@ -8,7 +8,7 @@ requires_w17: ">=1.23"
 # boot check the generated code imports from the SDK's lib/configtype. The
 # system_events feature's Go needs an SDK carrying lib/sysevents/exporter (the
 # first release after v0.3.0-rc.3): a project that enables it pins one.
-requires_sdk: v0.3.0-rc.8
+requires_sdk: v0.3.0
 
 # Explicit Go module anchor — staging text-rewrites this prefix in
 # src/handlers/ + src/lib/ + plugin.go to the per-activation paths.
