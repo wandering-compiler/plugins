@@ -131,6 +131,16 @@ type Message struct {
 	Text      string
 	// Images are pictures a user message shows the model, after its text.
 	Images []Image
+	// Documents are PDF documents a user message gives the model, after its
+	// images.
+	Documents []Document
+}
+
+// Document is one PDF document of a user message: its bytes and the
+// filename the model sees.
+type Document struct {
+	Data     []byte
+	Filename string
 }
 
 // Image is one picture of a user message: Data with its MediaType, or a URL
@@ -277,17 +287,20 @@ func inputFrom(history []Message) []responses.ResponseInputItemUnionParam {
 		if msg.Assistant {
 			role = responses.EasyInputMessageRoleAssistant
 		}
-		if len(msg.Images) == 0 || msg.Assistant {
+		if (len(msg.Images) == 0 && len(msg.Documents) == 0) || msg.Assistant {
 			out = append(out, responses.ResponseInputItemParamOfMessage(msg.Text, role))
 			continue
 		}
-		content := make(responses.ResponseInputMessageContentListParam, 0, len(msg.Images)+1)
+		content := make(responses.ResponseInputMessageContentListParam, 0, len(msg.Images)+len(msg.Documents)+1)
 		if msg.Text != "" {
 			content = append(content, responses.ResponseInputContentUnionParam{
 				OfInputText: &responses.ResponseInputTextParam{Text: msg.Text}})
 		}
 		for _, img := range msg.Images {
 			content = append(content, responses.ResponseInputContentUnionParam{OfInputImage: inputImage(img)})
+		}
+		for _, doc := range msg.Documents {
+			content = append(content, responses.ResponseInputContentUnionParam{OfInputFile: inputFile(doc)})
 		}
 		out = append(out, responses.ResponseInputItemParamOfMessage(content, role))
 	}
@@ -309,6 +322,15 @@ func inputImage(img Image) *responses.ResponseInputImageParam {
 		detail = responses.ResponseInputImageDetailHigh
 	}
 	return &responses.ResponseInputImageParam{ImageURL: param.NewOpt(url), Detail: detail}
+}
+
+// inputFile is one PDF document as the Responses API takes it: an input_file
+// part with its filename and a data URL of the bytes.
+func inputFile(doc Document) *responses.ResponseInputFileParam {
+	return &responses.ResponseInputFileParam{
+		Filename: param.NewOpt(doc.Filename),
+		FileData: param.NewOpt("data:application/pdf;base64," + base64.StdEncoding.EncodeToString(doc.Data)),
+	}
 }
 
 func textOf(res *responses.Response) string {

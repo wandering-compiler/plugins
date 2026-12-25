@@ -1,5 +1,26 @@
 # auth — changelog
 
+## 0.3.0
+
+### The release of the 0.3 line
+
+The release of the 0.3 line, with no change since 0.3.0-rc.4. It requires the SDK
+v0.3.0 and w17 0.3.0: a project on the line's release candidates moves with
+`w17ctl codegen-version v0.3` and `w17ctl sdk update --version v0.3.0`.
+
+## 0.3.0-rc.4
+
+### An authenticator entry always names its service
+
+An enrolment's otpauth:// URI took `totp_issuer` as its issuer and, when
+it was empty, sent none: the authenticator app showed the entry as the
+account's address alone, so someone with accounts at several services
+under one address could not tell them apart. With `totp_issuer` empty the
+issuer is now the host the enrolment arrived on (`app.example.com`). Set
+`totp_issuer` to your product's name to show that instead. Entries enrolled
+before keep their label; renaming one in the app, or enrolling again,
+shows the new one.
+
 ## 0.3.0-rc.3
 
 ### The gateway's keys come from the SDK
