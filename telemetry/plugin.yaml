@@ -1,5 +1,5 @@
 name: telemetry
-version: 0.3.0-rc.1
+version: 0.3.0
 # 1.23: exporters (the domain's system events reach the plugin as an exporter,
 # sdk lib/sysevents/exporter).
 requires_w17: ">=1.23"
