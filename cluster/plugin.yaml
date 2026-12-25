@@ -1,5 +1,5 @@
 name: cluster
-version: 0.3.0-rc.6
+version: 0.3.0
 # 1.22 + SDK v0.3: the env entries carry semantic types (file_path, a unit).
 requires_w17: ">=1.22"
 requires_sdk: v0.3.0
