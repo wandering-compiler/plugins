@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # release-pr.sh — open the pull request that releases one or more plugins.
 #
-#   usage: tools/release-pr.sh <plugin>...   (or: all)
+#   usage: tools/release-pr.sh <plugin>[@<version>]...   (or: all)
 #
 # Several plugins go out in ONE pull request, so main gets one merge, one CI
 # run and one release run for all of them (the release workflow releases every
 # plugin a merge commit releases). One per pull request meant one CI run on
 # main per plugin, queued behind each other.
 #
-# The version released is $VERSION when it is given (0.1.0, 0.2.0-rc.1: a
-# release, or the first candidate of the next minor); otherwise the
+# The version released is the plugin's own @<version>, else $VERSION when it is
+# given (0.1.0, 0.2.0-rc.1: a release, or the first candidate of the next
+# minor); otherwise the
 # manifest's when no tag carries it yet (a bump that already landed), the
 # next rc after an rc, or the next patch after a release. It must be newer
 # than the newest tag. For each plugin, the pull request:
@@ -18,10 +19,11 @@
 #     `## <version>` (an `## Unreleased` section at the top becomes that
 #     section; an existing section for the version gets the fragments added);
 #   - deletes the fragments.
-# A plugin with nothing to collect is released only when the version opens a
-# minor line the plugin has no release on yet: every plugin has a release in
-# each line of the platform (0.x is a major until 1.x), so compatibility is
-# read off the version. Its section then says it is the release for that line.
+# A plugin with nothing to collect is released only when it has no version of
+# that kind on the minor line yet: the line's first candidate, or its first
+# release. Every plugin has a release in each line of the platform (0.x is a
+# major until 1.x), so compatibility is read off the version. Its section then
+# says it is the release for that line, and what it is the same as.
 #
 # Merging it is the release decision. Nothing here tags, signs or pushes main:
 # the branch goes up, and the pull request goes through CI like any other.
@@ -37,6 +39,13 @@ if [ "$*" = all ]; then
 	for m in */plugin.yaml; do all+=("${m%/plugin.yaml}"); done
 	set -- "${all[@]}"
 fi
+declare -A WANT=()
+names=()
+for a in "$@"; do
+	names+=("${a%@*}")
+	[[ "$a" != *@* ]] || WANT["${a%@*}"]="${a#*@}"
+done
+set -- "${names[@]}"
 for p in "$@"; do
 	[ -f "$p/plugin.yaml" ] || { echo "!! no plugin $p here" >&2; exit 1; }
 done
@@ -62,11 +71,12 @@ newest_on() { git tag -l "$1/v$2.*" | sed "s|^$1/v||" | grep -E "$VERRE" | newes
 # mode "changes" (fragments or an open section to collect) or "line" (nothing
 # changed; the first release of the plugin on this minor line).
 plan() {
-	local p="$1" manifest version last top
+	local p="$1" manifest version last top want
+	want="${WANT[$1]:-${VERSION:-}}"
 	manifest="$(sed -n 's/^version:[[:space:]]*//p' "$p/plugin.yaml" | head -1 | tr -d "\"' ")"
 	echo "$manifest" | grep -Eq "$VERRE" || { echo "!! $p/plugin.yaml says $manifest, not a version (0.MINOR.PATCH, or -rc.N of one)" >&2; return 1; }
-	if [ -n "${VERSION:-}" ]; then
-		version="${VERSION#v}"
+	if [ -n "$want" ]; then
+		version="${want#v}"
 		last="$(newest_on "$p" "$(line "$version")")"
 	else
 		last="$(newest_on "$p" "$(line "$manifest")")"
@@ -88,10 +98,10 @@ plan() {
 	top="$(grep -m1 '^## ' "$p/CHANGELOG.md" 2>/dev/null || true)"
 	if [ ${#fragments[@]} -gt 0 ] || [ "$top" = "## Unreleased" ] || [ "$top" = "## $version" ]; then
 		echo "$version changes"
-	elif [ -z "$last" ] && [[ "$version" != *-rc.* ]]; then
+	elif [ -z "$last" ] || { [[ "$version" != *-rc.* ]] && [[ "$last" == *-rc.* ]]; }; then
 		echo "$version line"
 	else
-		echo "!! $p has no change fragments and no unreleased changelog section, and v$version is not its first release on the $(line "$version") line — nothing to release" >&2
+		echo "!! $p has no change fragments and no unreleased changelog section, and v$version is neither its first candidate nor its first release on the $(line "$version") line — nothing to release" >&2
 		return 1
 	fi
 }
@@ -152,7 +162,11 @@ collect() {
 	[ -n "$sdk" ] || { echo "!! no go/ tag of the SDK on the $(line "$version") line — tag the SDK first, or give REQUIRES_SDK" >&2; exit 1; }
 	sed -i "s/^requires_sdk:.*/requires_sdk: $sdk/" "$p/plugin.yaml"
 	if [ "$mode" = line ]; then
-		prev="$(git tag -l "$p/v*" | sed "s|^$p/v||" | grep -E "$VERRE" | grep -v -- -rc | newest || true)"
+		# What it is the same as: the line's newest candidate for its release
+		# (what changed on the line is in the candidates' sections), else the
+		# newest release of an older line.
+		prev="$(newest_on "$p" "$(line "$version")")"
+		[ -n "$prev" ] || prev="$(git tag -l "$p/v*" | sed "s|^$p/v||" | grep -E "$VERRE" | grep -v -- -rc | newest || true)"
 		body="### The release for the w17 $(line "$version") line"$'\n\n'
 		body+="The same plugin as ${prev:-its previous release}, released on the line of w17 $(line "$version"), so a project on"$'\n'
 		body+="$(line "$version") installs a $(line "$version") version. Nothing changed${prev:+ since $prev}; a project on an older line"$'\n'
