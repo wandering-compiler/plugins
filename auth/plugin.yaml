@@ -1,8 +1,10 @@
 name: auth
 version: 0.3.0
-# 1.22 + SDK v0.3: the env entries carry semantic types (enum, url, host,
-# age_recipient, a unit). 1.24: auth_methods, and the generated w17_auth_model.
-requires_w17: ">=1.24"
+# SDK v0.3: the env entries carry semantic types (enum, url, host,
+# age_recipient, a unit).
+# The 0.4 line (requires_w17 names the w17 line now): auth_methods, and the
+# generated w17_auth_model.
+requires_w17: ">=0.4"
 requires_sdk: v0.3.0
 
 # v3 — explicit Go module anchor. Staging text-rewrites every
@@ -16,7 +18,7 @@ license: "MIT"
 channels:
   - events
 
-# 1.24 — this plugin's methods by what a domain's auth model rules about them
+# 0.4 — this plugin's methods by what a domain's auth model rules about them
 # (docs: the auth model decision). Codegen holds a declared
 # (w17.domain).plugins[].auth_model to these lists:
 #   org_held   — act on an organization a caller administers, or on the
