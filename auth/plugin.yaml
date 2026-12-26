@@ -1,8 +1,8 @@
 name: auth
 version: 0.3.0
 # 1.22 + SDK v0.3: the env entries carry semantic types (enum, url, host,
-# age_recipient, a unit).
-requires_w17: ">=1.22"
+# age_recipient, a unit). 1.24: auth_methods, and the generated w17_auth_model.
+requires_w17: ">=1.24"
 requires_sdk: v0.3.0
 
 # v3 — explicit Go module anchor. Staging text-rewrites every
@@ -15,6 +15,21 @@ license: "MIT"
 
 channels:
   - events
+
+# 1.24 — this plugin's methods by what a domain's auth model rules about them
+# (docs: the auth model decision). Codegen holds a declared
+# (w17.domain).plugins[].auth_model to these lists:
+#   org_held   — act on an organization a caller administers, or on the
+#                realm's catalogue: a role every account gets must not grant
+#                them realm-wide in a multi realm, and a surface publishing one
+#                needs an endpoint ACL;
+#   lock_gated — org-held methods this plugin refuses unless the ACL lock
+#                gates them, so publishing one needs no ACL of the surface's;
+#   sign_up    — registration: a closed or federated realm publishes none.
+auth_methods:
+  org_held: [InviteToOrg, InviteToOrgAdmin, CreateOrgInvite, RevokeOrgInvite, ListOrgInvites, ListOrgInvitesByOrg, UpdateOrgMembershipRole, UpdateOrgMembershipKind, RemoveOrgMembership, CreateBot, IssueBotToken, RevokeBotToken, ListBots, AssignBotRole, RemoveBotRole, CreateOrgRole, UpdateOrgRole, DeleteOrgRole, AddTeamMember, RemoveTeamMember, CreateTeam, DeleteTeam, AddOrgPackage, RemoveOrgPackage, DefineProductRole, RetireProductRole, CreateProductPlan, DeleteProductPlan, AddProductPlanLine, RemoveProductPlanLine, SetOrgProductPlan, DisallowOrgProduct, SetOrgEmailProofPolicy, SetMyOrgTwoFactorPolicy, SetOrgTwoFactorPolicy, BindOrgHost, UnbindOrgHost, SetOrgSignUpPolicy]
+  lock_gated: [SetOrgEmailProofPolicy, SetMyOrgTwoFactorPolicy, SetOrgTwoFactorPolicy, BindOrgHost, UnbindOrgHost, SetOrgSignUpPolicy, UpdateOrgMembershipKind]
+  sign_up: [SignUp, ConfirmSignUp]
 
 # Plugin-author env-var contract. Each entry becomes one
 # PascalCase field on the codegen-emitted EnvConfig the plugin's
@@ -144,6 +159,10 @@ env:
     type: string
     default: ""
     description: "GENERATED — do not set it: codegen fills it from the domain's audience surfaces (membership_kinds). Who each audience admits and the variable carrying its MCP surface's public URL, as <audience>:<kind>|<kind>:<URL variable>:<kind>|<kind> entries joined by ';' — the last field the kinds a caller it admits may invite. With oauth_server, the consent page offers an MCP client only the organizations where the user holds a membership of a kind the client's audience admits; with org_invite, an invitation's kind is held to what the inviter may invite. Checked at boot."
+  - name: w17_auth_model
+    type: string
+    default: ""
+    description: "GENERATED — do not set it: codegen fills it from the activation's auth_model ((w17.domain).plugins[].auth_model) and bakes it into the binary, as axis=value pairs joined by ';'. Empty = the domain declares no model. The plugin refuses what the model rules out from the project's own code too: SignUp, ConfirmSignUp and an account created through an identity provider in a closed or federated realm, CreateApiToken in an mcp_only one. Parsed at boot; a malformed value refuses it."
   - name: w17_packages
     type: string
     default: ""
