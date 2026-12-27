@@ -62,7 +62,7 @@ func TestOAuthRedirectURI_AConfiguredOrigin(t *testing.T) {
 func TestCheckOAuthConfig_CallbackOrigins(t *testing.T) {
 	for origins, ok := range map[string]bool{
 		"": true,
-		"https://acme.example.com,https://beta.example.com":     true,
+		"https://acme.example.com,https://beta.example.com": true,
 		"acme.example.com":                                      false,
 		"https://*.example.com":                                 false,
 		"https://user:pw@acme.example.com":                      false,
