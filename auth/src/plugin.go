@@ -58,6 +58,11 @@ func RegisterPlugin(cfg *gen.EnvConfig, registry gen.HandlerRegistry, clients ge
 	if err != nil {
 		return err
 	}
+	// The activation's declared auth model (generated; handlers/auth_model.go).
+	authModel, err := handlers.ParseAuthModel(cfg.W17AuthModel)
+	if err != nil {
+		return err
+	}
 	h := &handlers.AuthServiceHandler{
 		Query:        clients.AuthQuery(),
 		Mutation:     clients.AuthMutation(),
@@ -140,6 +145,7 @@ func RegisterPlugin(cfg *gen.EnvConfig, registry gen.HandlerRegistry, clients ge
 		// membership_kinds: the domain's audience table, generated from the
 		// protos (ignored unless the feature is staged).
 		Audiences: cfg.W17Audiences,
+		AuthModel: authModel,
 		// org_packages: the domain's packages, generated from the protos.
 		PackagesTable: cfg.W17Packages,
 		// product_roles: the products' roles, generated from their protos.

@@ -801,6 +801,11 @@ func (h *AuthServiceHandler) createOAuthAccount(ctx context.Context, providerID,
 	if h.OAuthLinkOnly {
 		return "", errOAuthNoAccount
 	}
+	// A closed or federated realm creates no account through a provider
+	// either, whatever oauth_create_accounts says.
+	if err := h.refuseRegistration(); err != nil {
+		return "", err
+	}
 	email = normalizeEmail(email)
 	// A provider may assert any address, the erased-account domain included.
 	if err := refuseReservedEmail(ctx, email); err != nil {

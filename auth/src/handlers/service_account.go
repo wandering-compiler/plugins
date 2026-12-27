@@ -91,6 +91,9 @@ var (
 // the operator may mint for, so a refused probe of another account writes no
 // account onto that account's history.
 func (h *AuthServiceHandler) IssueBotToken(ctx context.Context, req *pb.IssueBotTokenReq) (_ *pb.IssueBotTokenResp, err error) {
+	if err := h.refuseMachineAccounts(); err != nil {
+		return nil, err
+	}
 	callerID, err := callerUserID(ctx)
 	if err != nil {
 		return nil, Unauthenticated(err)
@@ -504,6 +507,9 @@ var errRoleNotForBots = errors.New("that role belongs to the session realm — a
 // already offers only those, but an endpoint that trusts the list its own UI
 // rendered is trusting the caller: this one takes a role id from the wire.
 func (h *AuthServiceHandler) CreateBot(ctx context.Context, req *pb.CreateBotReq) (*pb.CreateBotResp, error) {
+	if err := h.refuseMachineAccounts(); err != nil {
+		return nil, err
+	}
 	operatorID, err := callerUserID(ctx)
 	if err != nil {
 		return nil, Unauthenticated(err)
