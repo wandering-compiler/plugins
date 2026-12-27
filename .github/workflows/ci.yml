@@ -221,6 +221,11 @@ jobs:
       # the examples' main is on 0.3: examples_ref back to main,
       # w17ctl_version empty.
       examples_ref: 170fbbc65b4b23d5fdabe608bf0fab6b462dd2c5
+      # The two examples the release branch had on this line. The commit has
+      # two more, neither of which can run here: rpc-cli pins the candidate
+      # v0.3.0-rc.8, which the console refuses, and single-binary's ecb client
+      # does not verify with the released w17ctl.
+      examples: bookshop reference
       codegen_line: v0.3
       w17ctl_version: pre
       # MCP out, on purpose: this branch's auth binds devices, and reference's
