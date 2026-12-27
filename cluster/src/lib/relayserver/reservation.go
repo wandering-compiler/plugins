@@ -36,8 +36,11 @@ func (s *Server) ReserveTask(ctx context.Context, req *pb.ReserveTaskReq) (*pb.R
 		return nil, refusal.New(codes.Unavailable, refusal.EngineNotCarried,
 			"relay: no worker attached here runs engine "+engine+" — place elsewhere")
 	}
+	if err := checkRun(req.GetRun()); err != nil {
+		return nil, err
+	}
 	owner := resowner.From(ctx)
-	r, err := s.Pool.ReserveEngine(owner, engine)
+	r, err := s.Pool.ReserveRun(owner, engine, req.GetRun())
 	if errors.Is(err, relaycore.ErrDraining) {
 		return nil, refusal.New(codes.Unavailable, refusal.RelayDraining, "relay: draining — place elsewhere")
 	}

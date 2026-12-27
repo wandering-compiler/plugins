@@ -1,9 +1,9 @@
 name: telemetry
-version: 0.3.0-rc.1
+version: 0.3.0
 # 1.23: exporters (the domain's system events reach the plugin as an exporter,
 # sdk lib/sysevents/exporter).
 requires_w17: ">=1.23"
-requires_sdk: v0.3.0-rc.7
+requires_sdk: v0.3.0
 
 # Explicit Go module anchor — staging text-rewrites this prefix in
 # src/handlers/ + src/lib/ + plugin.go to the per-activation paths. The

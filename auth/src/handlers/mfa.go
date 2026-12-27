@@ -9,6 +9,7 @@ import (
 	"github.com/wandering-compiler/sdk/go/service/tx/distx"
 	"math/big"
 	"os"
+	"strings"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -605,13 +606,14 @@ func (h *AuthServiceHandler) EnrollTotp(ctx context.Context, req *pb.EnrollTotpR
 }
 
 // enrolmentOf is what an enrolment answers: the secret, its otpauth URI
-// (labelled with the account's address) and that URI as a QR code.
+// (labelled with the issuer and the account's address) and that URI as a
+// QR code.
 func (h *AuthServiceHandler) enrolmentOf(ctx context.Context, userID, secret string) (*pb.EnrollTotpResp, error) {
 	account := userID
 	if u, err := h.Query.GetUserById(ctx, &pb.GetUserByIdReq{UserId: userID}); err == nil && u.GetUser().GetEmail() != "" {
 		account = u.GetUser().GetEmail()
 	}
-	uri := totp.ProvisioningURI(secret, h.TotpIssuer, account)
+	uri := totp.ProvisioningURI(secret, h.totpIssuer(ctx), account)
 	svg, err := qrsvg.SVG(uri)
 	if err != nil {
 		return nil, err
@@ -968,4 +970,20 @@ func generateNumericCode(n int) (string, error) {
 		return "", fmt.Errorf("two_factor: generate code: %w", err)
 	}
 	return fmt.Sprintf("%0*d", n, v), nil
+}
+
+// totpIssuer is the name the authenticator app shows the entry under:
+// totp_issuer, else the host the enrolment arrived on (without a port).
+// Without either, the app would show the address alone, and someone with
+// accounts at several services, all under one address, could not tell the
+// entries apart.
+func (h *AuthServiceHandler) totpIssuer(ctx context.Context) string {
+	if h.TotpIssuer != "" {
+		return h.TotpIssuer
+	}
+	host := hostFromMeta(ctx)
+	if i := strings.LastIndex(host, ":"); i >= 0 && !strings.HasSuffix(host, "]") {
+		host = host[:i]
+	}
+	return strings.Trim(host, "[]")
 }

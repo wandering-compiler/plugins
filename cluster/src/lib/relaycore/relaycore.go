@@ -84,6 +84,11 @@ type reservation struct {
 	// hold the call to it.
 	engine string
 
+	// run is what the reserver chose for the run (ReserveRun), carried to the
+	// ticket beside the engine so the proxy can hand it to the worker. Never
+	// interpreted here.
+	run map[string]string
+
 	// owner is whom Reserve took the place for. A poll or cancel naming any
 	// other owner is answered as if the id were unknown (see Poll). Empty for a
 	// Wait, whose id is never handed out.
@@ -145,6 +150,9 @@ type Pool struct {
 	// beside the ticket rather than read off its reservation: a reservation is
 	// forgotten when its grant is first returned, the ticket outlives it.
 	ticketEngine map[string]string
+	// ticketRun is the run settings an outstanding ticket carries, kept
+	// beside the ticket for the same reason as ticketEngine.
+	ticketRun map[string]map[string]string
 
 	// Per-engine capacity (SetEngineCapacity). Nil engineCap means none was
 	// ever reported, and engines are not counted: the pool is one queue, as
@@ -259,6 +267,7 @@ func New(o Options) (*Pool, error) {
 		tickets:      map[string]*time.Timer{},
 		byTicket:     map[string]*reservation{},
 		ticketEngine: map[string]string{},
+		ticketRun:    map[string]map[string]string{},
 		engineInUse:  map[string]int{},
 		reservations: map[string]*reservation{},
 	}
@@ -300,12 +309,23 @@ func (p *Pool) Reserve(owner string) (Reservation, error) {
 // (ClaimEngine). The pool itself does not queue per engine: which workers
 // carry it is the caller's to check before reserving.
 func (p *Pool) ReserveEngine(owner, engine string) (Reservation, error) {
+	return p.ReserveRun(owner, engine, nil)
+}
+
+// ReserveRun is ReserveEngine for work whose reserver chose settings for the
+// run: ClaimRun hands them back with the engine, for the proxy to forward to
+// the worker. They are copied, and the pool never reads them.
+//
+// They are set on the reservation BEFORE it can be granted: enqueueLocked
+// promotes at once when a slot is free, and a grant made before the settings
+// were attached would carry none.
+func (p *Pool) ReserveRun(owner, engine string, run map[string]string) (Reservation, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.draining {
 		return Reservation{}, ErrDraining
 	}
-	r, err := p.enqueueLocked(owner, engine)
+	r, err := p.enqueueLocked(owner, engine, copyRun(run))
 	if err != nil {
 		return Reservation{}, err
 	}
@@ -420,7 +440,7 @@ func (p *Pool) WaitFor(ctx context.Context, owner string, onPosition func(int) e
 		p.mu.Unlock()
 		return Grant{}, ErrDraining
 	}
-	r, err := p.enqueueLocked(owner, "")
+	r, err := p.enqueueLocked(owner, "", nil)
 	p.mu.Unlock()
 	if err != nil {
 		return Grant{}, err
@@ -461,7 +481,19 @@ func (p *Pool) WaitFor(ctx context.Context, owner string, onPosition func(int) e
 	}
 }
 
-func (p *Pool) enqueueLocked(owner, engine string) (*reservation, error) {
+// copyRun is run's own copy, nil for none.
+func copyRun(run map[string]string) map[string]string {
+	if len(run) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(run))
+	for k, v := range run {
+		out[k] = v
+	}
+	return out
+}
+
+func (p *Pool) enqueueLocked(owner, engine string, run map[string]string) (*reservation, error) {
 	if len(p.queue) >= p.maxQueue {
 		return nil, ErrQueueFull
 	}
@@ -473,7 +505,7 @@ func (p *Pool) enqueueLocked(owner, engine string) (*reservation, error) {
 	if owner != "" && p.queuedBy[owner] >= p.maxPerOwner {
 		return nil, ErrOwnerQueueFull
 	}
-	r := &reservation{id: p.newID(), owner: owner, engine: engine, changed: make(chan struct{}, 1)}
+	r := &reservation{id: p.newID(), owner: owner, engine: engine, run: run, changed: make(chan struct{}, 1)}
 	p.reservations[r.id] = r
 	p.queue = append(p.queue, r)
 	p.countQueuedLocked(r, 1)
@@ -586,6 +618,9 @@ func (p *Pool) promoteLocked() {
 		p.byTicket[ticket] = r
 		if r.engine != "" {
 			p.ticketEngine[ticket] = r.engine
+		}
+		if r.run != nil {
+			p.ticketRun[ticket] = r.run
 		}
 		poke(r)
 	}
@@ -704,31 +739,41 @@ func (p *Pool) Claim(ticket string) error {
 // through: a client from before engines sends no name, and the worker it
 // reaches runs the reservation's engine anyway.
 func (p *Pool) ClaimEngine(ticket, engine string) (string, error) {
+	bound, _, err := p.ClaimRun(ticket, engine)
+	return bound, err
+}
+
+// ClaimRun is ClaimEngine that also returns the run settings the ticket's
+// reservation was taken with (ReserveRun), nil for none. The caller owns
+// the map.
+func (p *Pool) ClaimRun(ticket, engine string) (string, map[string]string, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	t, ok := p.tickets[ticket]
 	if !ok {
-		return "", ErrNoSuchTicket
+		return "", nil, ErrNoSuchTicket
 	}
 	if t == nil {
 		// Never returned to anyone, so nobody can be holding it legitimately.
 		// Unreachable for a ticket of 32 random bytes; refused rather than
 		// assumed.
-		return "", ErrNoSuchTicket
+		return "", nil, ErrNoSuchTicket
 	}
 	bound := p.ticketEngine[ticket]
 	if engine != "" && bound != "" && engine != bound {
-		return "", ErrEngineMismatch
+		return "", nil, ErrEngineMismatch
 	}
+	run := p.ticketRun[ticket]
 	t.Stop()
 	delete(p.tickets, ticket)
 	delete(p.ticketEngine, ticket)
+	delete(p.ticketRun, ticket)
 	if r, ok := p.byTicket[ticket]; ok {
 		p.forgetLocked(r)
 	}
 	// inUse is NOT decremented: the slot moves from "reserved" to "running".
 	// It comes back through Done.
-	return bound, nil
+	return bound, run, nil
 }
 
 // Done returns a slot held by running work that bound no engine.
@@ -758,6 +803,7 @@ func (p *Pool) releaseLocked(ticket string) {
 	p.holdEngineLocked(p.ticketEngine[ticket], -1)
 	delete(p.tickets, ticket)
 	delete(p.ticketEngine, ticket)
+	delete(p.ticketRun, ticket)
 	if p.inUse > 0 {
 		p.inUse--
 	}

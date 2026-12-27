@@ -79,6 +79,12 @@ const (
 	// spent; the answer is a new placement.
 	EngineMismatch = "ENGINE_MISMATCH"
 
+	// RunSettingInvalid — a reservation's run settings (ReserveTaskReq.run)
+	// name a key this relay does not forward, or a value longer than it
+	// carries. Refused rather than dropped: a setting the worker never sees
+	// would look applied. Not retryable as sent.
+	RunSettingInvalid = "RUN_SETTING_INVALID"
+
 	// ReservationUnknown — a poll named a reservation the relay does not
 	// hold: abandoned (not polled in time), cancelled, redeemed, expired, or
 	// lost in a restart. Deliberately one reason for all of them, as with
