@@ -212,13 +212,15 @@ jobs:
       plugins_ref: ${{ github.event.pull_request.head.sha || github.sha }}
       # The plugins are on the 0.3 line (requires_sdk), and a plugin of one
       # line is refused in a project of another. Until 0.3 is released they
-      # are adopted into the examples of the release candidate the console
-      # serves (release/v0.3.1: platform examples.pin of that release,
-      # its locks signed by production), with the newest prerelease w17ctl
-      # (the stable one generates up to v0.2). examples next is ahead of the
-      # console (the coming minor's vocabulary). Each rc moves examples_ref;
-      # at the 0.3 release: examples_ref back to main, w17ctl_version empty.
-      examples_ref: release/v0.3.1
+      # are adopted into a pinned commit of examples next, whose bookshop and
+      # reference are release/v0.3.1's with the SDK pin on v0.3.4 (their locks
+      # signed by production), with the newest prerelease w17ctl (the stable
+      # one generates up to v0.2). The console refuses an SDK pin older than
+      # the one it generates against, so each release moves examples_ref; a
+      # commit and not the branch, which may run ahead of the console. Once
+      # the examples' main is on 0.3: examples_ref back to main,
+      # w17ctl_version empty.
+      examples_ref: 170fbbc65b4b23d5fdabe608bf0fab6b462dd2c5
       codegen_line: v0.3
       w17ctl_version: pre
       # MCP out, on purpose: this branch's auth binds devices, and reference's
