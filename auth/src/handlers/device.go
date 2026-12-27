@@ -75,7 +75,7 @@ const (
 const (
 	userAgentMetadataKey          = "user-agent"
 	forwardedUserAgentMetadataKey = "x-forwarded-user-agent"
-	clientIPMetadataKey           = "x-forwarded-for" // → Device.ip (first hop)
+	clientIPMetadataKey           = "x-forwarded-for" // → Device.ip (first hop) without x-w17-client-addr
 
 	maxLabelLen = 255 // Device.label CHAR(255)
 	maxIPLen    = 45  // Device.ip CHAR(45)
@@ -426,19 +426,30 @@ func deviceTrustRevokedAt(ctx context.Context, h *AuthServiceHandler, userID str
 var neverRevoked = timestamppb.New(time.Unix(0, 0))
 
 // deviceLabel is the display half of a device: a friendly label (the
-// browser's user agent) and the client address (first X-Forwarded-For hop).
-// Neither identifies the device; both are made valid UTF-8 and cut to their
-// columns on a rune boundary, so no header becomes invalid UTF-8 at rest.
+// browser's user agent) and the client address. Neither identifies the
+// device; both are made valid UTF-8 and cut to their columns on a rune
+// boundary, so no header becomes invalid UTF-8 at rest.
+//
+// The address is the one the gateway resolved behind its trusted proxies
+// (reqmeta's ClientAddr, x-w17-client-addr): a 0.3.2 gateway writes it on
+// every backend call and the hop relays it, so it also reaches a sign-in a
+// project's own facade makes on the visitor's behalf — where the forwarded
+// X-Forwarded-For never arrives. An older gateway writes only that header,
+// whose first hop is the fallback.
 func deviceLabel(ctx context.Context) (label, ip string) {
 	in := reqmeta.From(ctx)
 	ua := firstOf(in.Header(forwardedUserAgentMetadataKey))
 	if ua == "" {
 		ua = firstOf(in.Header(userAgentMetadataKey))
 	}
+	addr := in.ClientAddr()
+	if addr == "" {
+		addr = firstHop(firstOf(in.Header(clientIPMetadataKey)))
+	}
 	// Valid UTF-8 first: a header may carry any bytes, and the columns (and
 	// the sign-in history's) are text.
 	return truncate(strings.ToValidUTF8(ua, invalidUTF8), maxLabelLen),
-		truncate(strings.ToValidUTF8(firstHop(firstOf(in.Header(clientIPMetadataKey))), invalidUTF8), maxIPLen)
+		truncate(strings.ToValidUTF8(addr, invalidUTF8), maxIPLen)
 }
 
 // invalidUTF8 replaces a byte that is not UTF-8 in a value kept as text: the
