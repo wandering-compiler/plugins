@@ -256,6 +256,31 @@ func TestMintDevice_ANewDeviceIsRegisteredUntrusted(t *testing.T) {
 	}
 }
 
+// The address the gateway resolved (x-w17-client-addr) is the device's IP:
+// it is the only one a sign-in made by a project's own facade carries (the
+// hop relays it, never X-Forwarded-For), and it wins over that header when
+// both came (report 01a2b4e8).
+func TestMintDevice_TheGatewaysClientAddressIsTheIP(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		md   metadata.MD
+	}{
+		{"through a facade (no forwarded header)", metadata.Pairs("x-w17-client-addr", "198.51.100.9", "x-forwarded-user-agent", "Firefox/140")},
+		{"both: the gateway's address wins", metadata.Pairs("x-w17-client-addr", "198.51.100.9", "x-forwarded-for", "203.0.113.7", "x-forwarded-user-agent", "Firefox/140")},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m := newDeviceStore()
+			h := &AuthServiceHandler{Query: m, Mutation: m}
+			if _, err := mintDevice(testWire(context.Background(), c.md), h, "u1", testJKT); err != nil {
+				t.Fatal(err)
+			}
+			if r := m.registered; len(r) != 1 || r[0].GetIp() != "198.51.100.9" || r[0].GetLabel() != "Firefox/140" {
+				t.Fatalf("RegisterDevice = %+v, want the gateway's address as the IP", r)
+			}
+		})
+	}
+}
+
 // device/revoked-refused-for-good: a revoked (user, device) is refused at
 // every mint, and stays revoked — nothing in the mint revives it.
 func TestMintDevice_ARevokedDeviceIsRefusedForGood(t *testing.T) {
