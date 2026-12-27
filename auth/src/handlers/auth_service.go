@@ -237,7 +237,8 @@ type AuthServiceHandler struct {
 	// handlers/oauth.go). Public base URL the callback is reachable at;
 	// required with the oauth feature (the boot refuses it empty — the
 	// callback URL is never built from the request's Host).
-	OAuthRedirectBase string // oauth_redirect_base
+	OAuthRedirectBase    string // oauth_redirect_base
+	OAuthCallbackOrigins string // oauth_callback_origins
 	// OAuthProviderAllow (oauth_provider_allow): the address classes beyond
 	// the public internet a provider's token/userinfo URL may resolve to —
 	// "private", "loopback", "link_local", comma-separated. Empty = public

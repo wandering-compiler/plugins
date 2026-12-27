@@ -1,4 +1,4 @@
-### OAuth: the callback URL comes from configuration only; provider calls go through the egress guard
+### OAuth: the callback URL comes from configuration only; provider calls go through the egress guard (read first)
 
 **`oauth_redirect_base` is required with the `oauth` feature.** The callback
 URL (`redirect_uri`) used to be built from the request's `Host` when the
@@ -9,8 +9,14 @@ providers loosen. The boot now refuses an oauth activation without the
 setting, or with one that is not an absolute http(s) origin, and the handler
 never reads the request's host for it. A deployment that relied on the
 derived URL sets the variable to its public origin (a development stack:
-`http://localhost:<port>`) and keeps the callback it registered. A deployment
-on several organization hosts registers one callback, on the base.
+`http://localhost:<port>`) and keeps the callback it registered. 
+
+**A deployment on several organization hosts lists them in the new
+`oauth_callback_origins`** (`https://acme.example.com,https://beta.example.com`).
+A sign-in started on a listed origin comes back to it, as it did before; the
+request's host only chooses among the configured origins, by an exact match.
+Without the list every sign-in comes back to the base, where a page that
+started on another host does not find its PKCE verifier.
 
 **The token exchange and the userinfo fetch go through the SDK's egress
 guard** (`egress.GuardedHTTPClient`). Their URLs are a row an administrator

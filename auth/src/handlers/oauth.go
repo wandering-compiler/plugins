@@ -446,10 +446,25 @@ func (h *AuthServiceHandler) loadEnabledProvider(ctx context.Context, name strin
 // wildcard subdomain, a localhost exception). The boot refuses an oauth
 // activation without a base (checkOAuthConfig); an empty one here is the
 // same misconfiguration, refused rather than answered with a relative URL.
+//
+// A deployment serving its organizations on hosts of their own names those
+// origins in oauth_callback_origins: a sign-in started on one of them comes
+// back to it (the page's PKCE verifier lives there). The request's host only
+// chooses among the configured origins, by an exact match; any other host
+// gets the base.
 func (h *AuthServiceHandler) oauthRedirectURI(ctx context.Context, provider string) (string, error) {
 	base := strings.TrimRight(h.OAuthRedirectBase, "/")
 	if base == "" {
 		return "", errOAuthRedirectBaseMissing
+	}
+	if h.OAuthCallbackOrigins != "" {
+		origins, err := parseOAuthCallbackOrigins(h.OAuthCallbackOrigins)
+		if err != nil {
+			return "", err // the boot refuses it too
+		}
+		if o, ok := origins[hostFromMeta(ctx)]; ok {
+			base = o
+		}
 	}
 	if prefix := restPrefixFromMeta(ctx); prefix != "" && !strings.HasSuffix(base, prefix) {
 		base += prefix
@@ -473,9 +488,11 @@ func checkOAuthConfig(h *AuthServiceHandler) error {
 			"Set it to the public origin the gateway is reachable at, e.g. https://app.example.com (a development stack: " +
 			"http://localhost:<port>), and register <base>[/api/v1]/auth/oauth/<provider>/callback with each provider")
 	}
-	u, err := url.Parse(base)
-	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return fmt.Errorf("auth plugin: oauth_redirect_base %q is not an absolute http(s) origin (scheme://host[:port][/path], no credentials, query or fragment)", base)
+	if _, err := parseCallbackOrigin("oauth_redirect_base", base); err != nil {
+		return err
+	}
+	if _, err := parseOAuthCallbackOrigins(h.OAuthCallbackOrigins); err != nil {
+		return err
 	}
 	if strings.TrimSpace(h.OAuthProviderAllow) != "" {
 		c, err := egress.GuardedHTTPClient(oauthHTTPTimeout, strings.FieldsFunc(h.OAuthProviderAllow, func(r rune) bool { return r == ',' || r == ' ' })...)
@@ -485,6 +502,42 @@ func checkOAuthConfig(h *AuthServiceHandler) error {
 		oauthHTTPClient = c
 	}
 	return nil
+}
+
+// parseCallbackOrigin reads one origin of setting: an absolute http(s) URL
+// with a host and nothing after its path.
+func parseCallbackOrigin(setting, raw string) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return nil, fmt.Errorf("auth plugin: %s %q is not an absolute http(s) origin (scheme://host[:port][/path], no credentials, query or fragment)", setting, raw)
+	}
+	return u, nil
+}
+
+// parseOAuthCallbackOrigins reads oauth_callback_origins, comma- or
+// space-separated, by the host[:port] a browser sends for each: the scheme's
+// default port is not sent, so it is dropped. Two origins of one host are
+// refused: the request could not choose between them.
+func parseOAuthCallbackOrigins(raw string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, v := range strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == ' ' }) {
+		u, err := parseCallbackOrigin("oauth_callback_origins", v)
+		if err != nil {
+			return nil, err
+		}
+		host := strings.ToLower(u.Host)
+		if p := u.Port(); p == "" || u.Scheme == "https" && p == "443" || u.Scheme == "http" && p == "80" {
+			host = strings.TrimSuffix(host, ":"+p)
+		}
+		if !validHost(host) {
+			return nil, fmt.Errorf("auth plugin: oauth_callback_origins %q: a host is named exactly, without a wildcard", v)
+		}
+		if out[host] != "" {
+			return nil, fmt.Errorf("auth plugin: oauth_callback_origins names the host %q twice", host)
+		}
+		out[host] = strings.TrimRight(v, "/")
+	}
+	return out, nil
 }
 
 func init() {

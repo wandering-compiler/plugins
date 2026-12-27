@@ -32,6 +32,50 @@ func TestOAuthRedirectURI_FromTheConfiguredBaseOnly(t *testing.T) {
 	}
 }
 
+// A sign-in started on a configured origin comes back to it; the request's
+// host chooses only by an exact match, and any other host gets the base.
+func TestOAuthRedirectURI_AConfiguredOrigin(t *testing.T) {
+	h := &AuthServiceHandler{OAuthRedirectBase: "https://app.example.com",
+		OAuthCallbackOrigins: "https://acme.example.com/, https://Beta.example.com:443 http://localhost:16051"}
+	for host, want := range map[string]string{
+		"acme.example.com":           "https://acme.example.com",
+		"ACME.example.com":           "https://acme.example.com",
+		"beta.example.com":           "https://Beta.example.com:443",
+		"localhost:16051":            "http://localhost:16051",
+		"localhost":                  "https://app.example.com",
+		"acme.example.com:8443":      "https://app.example.com",
+		"evil.example":               "https://app.example.com",
+		"acme.example.com.evil.test": "https://app.example.com",
+		"x.acme.example.com":         "https://app.example.com",
+	} {
+		ctx := testWire(context.Background(), metadata.Pairs("x-w17-host", host, "x-w17-rest-prefix", "/api/v1"))
+		if got, err := h.oauthRedirectURI(ctx, "dev"); err != nil || got != want+"/api/v1/auth/oauth/dev/callback" {
+			t.Errorf("%s: %q, %v; want %s's callback", host, got, err, want)
+		}
+	}
+	if got, err := h.oauthRedirectURI(context.Background(), "dev"); err != nil || got != "https://app.example.com/auth/oauth/dev/callback" {
+		t.Errorf("no host: %q, %v; want the base's callback", got, err)
+	}
+}
+
+// An entry that is not an exact origin, or a host named twice, stops the boot.
+func TestCheckOAuthConfig_CallbackOrigins(t *testing.T) {
+	for origins, ok := range map[string]bool{
+		"": true,
+		"https://acme.example.com,https://beta.example.com":     true,
+		"acme.example.com":                                      false,
+		"https://*.example.com":                                 false,
+		"https://user:pw@acme.example.com":                      false,
+		"https://acme.example.com?x=1":                          false,
+		"https://acme.example.com,https://ACME.example.com:443": false,
+	} {
+		err := checkOAuthConfig(&AuthServiceHandler{OAuthRedirectBase: "https://app.example.com", OAuthCallbackOrigins: origins})
+		if (err == nil) != ok {
+			t.Errorf("oauth_callback_origins %q: %v, want ok=%t", origins, err, ok)
+		}
+	}
+}
+
 // Without a base there is no callback URL: the request's host is not a
 // fallback.
 func TestOAuthRedirectURI_RefusesWithoutABase(t *testing.T) {

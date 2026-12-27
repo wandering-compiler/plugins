@@ -194,6 +194,12 @@ env:
     schemes: [https, http]
     default: ""
     description: "The public origin the OAuth callback is reachable at (scheme, host, port: e.g. https://app.example.com; a development stack: http://localhost:<port>), used to build redirect_uri (oauth feature). REQUIRED with the oauth feature: the boot refuses it empty, because the callback URL is never built from the request's Host (a header the caller writes). A 0.3 gateway adds its REST surface's prefix after it, so redirect_uri is the route the gateway serves (https://app.example.com/api/v1/auth/oauth/<provider>/callback) — register that URL with the provider. Below 0.3 the gateway does not send the prefix: write it into this value (https://app.example.com/api/v1); it is not added twice."
+  - name: oauth_callback_origins
+    type: url
+    list: true
+    schemes: [https, http]
+    default: ""
+    description: "Further public origins the OAuth callback is reachable at (oauth feature): a comma- or space-separated list, for a deployment serving its organizations on hosts of their own (org_hosts: https://acme.example.com). A sign-in started on one of them comes back to it; one started on any other host comes back to oauth_redirect_base. The request's host only chooses among these, by an exact match with its port; it is never put into the URL itself. Register each origin's callback URL with the provider. Empty (the default) = every sign-in comes back to the base. An entry that is not an origin, or a host named twice, fails the boot."
   - name: oauth_provider_allow
     type: enum
     list: true

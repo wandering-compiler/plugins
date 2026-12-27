@@ -5,7 +5,7 @@ go 1.27.0
 require (
 	github.com/google/uuid v1.6.0
 	github.com/openai/openai-go/v2 v2.7.1
-	github.com/wandering-compiler/sdk/go v0.3.3-0.20261227122548-274d2219b4ee
+	github.com/wandering-compiler/sdk/go v0.3.3-0.20261227190850-c8172a0d24c3
 	golang.org/x/sync v0.25.0
 	google.golang.org/grpc v1.83.2
 	google.golang.org/protobuf v1.36.12
