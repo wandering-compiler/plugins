@@ -108,8 +108,9 @@ enum Role {
 }
 
 // Message is one thing somebody said: text, and on a user message of
-// Complete / CompleteStream the pictures they show the model. The engine
-// carries no tool-call records across a turn, and RunAgent takes no images.
+// Complete / CompleteStream the pictures and PDF documents they show the
+// model. The engine carries no tool-call records across a turn, and RunAgent
+// takes no attachments.
 message Message {
   Role   role = 1;
   string text = 2;
@@ -119,6 +120,27 @@ message Message {
   // 50 per message. Their tokens are counted in ModelUsage.input_tokens like
   // the text's, so usage accounting and scope limits apply unchanged.
   repeated Image images = 3;
+
+  // documents — PDF documents a USER message gives the model, after its
+  // images: a PDF with text, a scan, a photographed page turned into a PDF.
+  // Complete and CompleteStream only (RunAgent refuses them), at most 50 per
+  // message. One document is at most 20 MiB, and the images and documents of
+  // one request together at most 50 MiB. Their tokens are counted in
+  // ModelUsage.input_tokens like the text's.
+  repeated Document documents = 4;
+}
+
+// Document is one PDF document a model reads: its bytes. The plugin checks
+// what the bytes ARE (a PDF), not what media_type says.
+message Document {
+  // data — the document itself, at most 20 MiB.
+  bytes data = 1;
+  // media_type — application/pdf, or empty. Anything else is refused: the
+  // content decides the type, and a PDF is the only one read.
+  string media_type = 2;
+  // filename — shown to the model with the document (its path is dropped);
+  // empty gives document-<n>.pdf.
+  string filename = 3;
 }
 
 // Image is one picture: its bytes, or an https URL the model provider

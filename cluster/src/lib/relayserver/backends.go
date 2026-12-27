@@ -3,6 +3,9 @@ package relayserver
 import (
 	"context"
 	"errors"
+	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -32,10 +35,53 @@ const TicketHeader = "w17-cluster-ticket"
 // for a reservation that bound none), and the worker routes on that.
 const EngineHeader = "w17-cluster-engine"
 
+// RunKeys are the run settings a reservation may carry (ReserveTaskReq.run),
+// each forwarded to the worker as RunHeader(key): the codegen output cache's
+// bounds, which the console's operator chooses. A key is declared by exact
+// name (a custom value in the w17-* namespace is relayed only when declared),
+// so a new one is added here, in the relay, before any reserver sends it.
+var RunKeys = []string{"cache-versions", "cache-ttl"}
+
+// RunHeaderPrefix spells a run setting's custom value: w17-cluster-run-<key>.
+const RunHeaderPrefix = "w17-cluster-run-"
+
+// MaxRunValue bounds one run setting's value, in bytes.
+const MaxRunValue = 64
+
+// RunHeader is the custom value a run setting travels to the worker under.
+func RunHeader(key string) string { return RunHeaderPrefix + key }
+
+// runHeaders are RunKeys' custom values.
+func runHeaders() []string {
+	out := make([]string, len(RunKeys))
+	for i, k := range RunKeys {
+		out[i] = RunHeader(k)
+	}
+	return out
+}
+
+// checkRun refuses run settings the relay would not forward whole.
+func checkRun(run map[string]string) error {
+	for k, v := range run {
+		if !slices.Contains(RunKeys, k) {
+			return refusal.New(codes.InvalidArgument, refusal.RunSettingInvalid,
+				"relay: the reservation names run setting "+strconv.Quote(k)+", which this relay does not forward (it knows "+strings.Join(RunKeys, ", ")+")")
+		}
+		if len(v) > MaxRunValue {
+			return refusal.New(codes.InvalidArgument, refusal.RunSettingInvalid,
+				"relay: run setting "+k+" is longer than "+strconv.Itoa(MaxRunValue)+" bytes")
+		}
+	}
+	return nil
+}
+
 // The relay's request keys are the cluster plugin's own custom values: a
-// caller sends both (untrusted: the relay checks the ticket and replaces
-// the engine with the reservation's).
-func init() { reqmeta.DeclarePluginCustom("cluster", false, TicketHeader, EngineHeader) }
+// caller sends the ticket and the engine (untrusted: the relay checks the
+// ticket and replaces the engine with the reservation's); the run settings
+// are the relay's word alone, any copy the caller sent dropped.
+func init() {
+	reqmeta.DeclarePluginCustom("cluster", false, append([]string{TicketHeader, EngineHeader}, runHeaders()...)...)
+}
 
 // Backends is the set of workers currently attached to this relay.
 //
@@ -803,7 +849,7 @@ func TicketPicker(pool *relaycore.Pool, backends *Backends, workers *workeradmit
 		if ev := in.Header(EngineHeader); len(ev) > 0 {
 			named = ev[0]
 		}
-		engine, err := pool.ClaimEngine(vals[0], named)
+		engine, run, err := pool.ClaimRun(vals[0], named)
 		if errors.Is(err, relaycore.ErrEngineMismatch) {
 			return tunnel.Backend{}, refusal.New(codes.FailedPrecondition, refusal.EngineMismatch,
 				"relay: the call names engine "+named+", which is not the engine its reservation was taken for — place the run again")
@@ -837,15 +883,22 @@ func TicketPicker(pool *relaycore.Pool, backends *Backends, workers *workeradmit
 		// plane did not bind (a reservation that bound none forwards none), and
 		// a client from before engines, which sends no header, still reaches
 		// the right engine on a worker that runs several.
-		var set map[string]string
+		//
+		// The run settings likewise: the reserver's (ReserveRun), each under
+		// its RunHeader, and every caller's copy dropped — a ticket holder
+		// cannot choose the worker's cache bounds.
+		set := map[string]string{}
 		if engine != "" {
-			set = map[string]string{EngineHeader: engine}
+			set[EngineHeader] = engine
+		}
+		for k, v := range run {
+			set[RunHeader(k)] = v
 		}
 		return tunnel.Backend{
 			Conn: conn,
 			// Spent here; the worker has no use for the ticket, and a header
 			// the relay consumed is not the caller's to hand on.
-			Consumed: []string{TicketHeader, EngineHeader},
+			Consumed: append([]string{TicketHeader, EngineHeader}, runHeaders()...),
 			Set:      set,
 			Release: func() {
 				once.Do(func() {
