@@ -408,7 +408,9 @@ func (h *AuthServiceHandler) loadEnabledProvider(ctx context.Context, name strin
 // so the URL is the route the gateway actually has. A base that already
 // ends with that prefix (written that way for a gateway that does not send
 // it) does not get it twice. Must be identical at authorize + callback time
-// (the IdP matches it).
+// (the IdP matches it). OAuthRedirectWithoutPrefix (oauth_redirect_rest_prefix
+// false) leaves the prefix out: the callback is a route of the project's own
+// app, which completes the sign-in with OAuthComplete, as on 0.2.
 func (h *AuthServiceHandler) oauthRedirectURI(ctx context.Context, provider string) string {
 	base := strings.TrimRight(h.OAuthRedirectBase, "/")
 	if base == "" {
@@ -416,7 +418,7 @@ func (h *AuthServiceHandler) oauthRedirectURI(ctx context.Context, provider stri
 			base = "https://" + host
 		}
 	}
-	if prefix := restPrefixFromMeta(ctx); prefix != "" && !strings.HasSuffix(base, prefix) {
+	if prefix := restPrefixFromMeta(ctx); prefix != "" && !h.OAuthRedirectWithoutPrefix && !strings.HasSuffix(base, prefix) {
 		base += prefix
 	}
 	return base + "/auth/oauth/" + provider + "/callback"

@@ -233,6 +233,10 @@ type AuthServiceHandler struct {
 	// handlers/oauth.go). Public base URL the callback is reachable at;
 	// empty → derived from the request Host.
 	OAuthRedirectBase string // oauth_redirect_base
+	// OAuthRedirectWithoutPrefix: oauth_redirect_rest_prefix=false — the
+	// redirect_uri leaves out the REST surface's prefix (a callback the
+	// project's own app serves, as on 0.2).
+	OAuthRedirectWithoutPrefix bool
 	// OAuthLinkOnly (oauth_create_accounts=false): an identity provider only
 	// signs in and links an account that exists; an identity with no account
 	// is refused (OAUTH_NO_ACCOUNT) instead of registered. The zero value is

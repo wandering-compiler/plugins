@@ -71,3 +71,20 @@ func TestOAuthRedirectURI_CarriesTheSurfacePrefix(t *testing.T) {
 		t.Errorf("a base with the prefix, a gateway that sends none: %q", got)
 	}
 }
+
+// oauth_redirect_rest_prefix=false: the 0.2 URL, for a callback the project's
+// own app serves (it completes the sign-in with OAuthComplete). Moving to 0.3
+// changed every provider's redirect_uri with no way back (01a2bbd8).
+func TestOAuthRedirectURI_WithoutThePrefixWhenTheAppServesTheCallback(t *testing.T) {
+	in := func(kv ...string) context.Context {
+		return testWire(context.Background(), metadata.Pairs(kv...))
+	}
+	h := &AuthServiceHandler{OAuthRedirectBase: "https://auth.example.com", OAuthRedirectWithoutPrefix: true}
+	if got := h.oauthRedirectURI(in("x-w17-rest-prefix", "/api/v1"), "google"); got != "https://auth.example.com/auth/oauth/google/callback" {
+		t.Errorf("without the prefix: %q", got)
+	}
+	h.OAuthRedirectWithoutPrefix = false
+	if got := h.oauthRedirectURI(in("x-w17-rest-prefix", "/api/v1"), "google"); got != "https://auth.example.com/api/v1/auth/oauth/google/callback" {
+		t.Errorf("the default keeps the prefix: %q", got)
+	}
+}
