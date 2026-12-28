@@ -1,11 +1,11 @@
 name: auth
-version: 0.3.0
+version: 0.3.1
 # SDK v0.3: the env entries carry semantic types (enum, url, host,
 # age_recipient, a unit).
 # The 0.3 line from 0.3.2 (requires_w17 names the w17 line now): auth_methods, and the
 # generated w17_auth_model.
 requires_w17: ">=0.3"
-requires_sdk: v0.3.0
+requires_sdk: v0.3.5
 
 # v3 — explicit Go module anchor. Staging text-rewrites every
 # occurrence of this prefix in handlers/ + lib/ source to the
