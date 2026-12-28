@@ -218,7 +218,7 @@ jobs:
       # The newest prerelease w17ctl runs them (the stable one generates up to
       # v0.2). Each release moves examples_ref to its release branch; at the
       # 0.3 release: examples_ref back to main, w17ctl_version empty.
-      examples_ref: c05a79f5639b07d5fe288560e2e6467a7a8f1500
+      examples_ref: f236ab0243deef1595d84567ecb784423f58301e
       # The two that release branch has on this line; the commit has more, on
       # vocabulary the console may not serve yet.
       examples: bookshop reference
