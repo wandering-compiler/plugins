@@ -107,18 +107,38 @@ plan() {
 }
 
 # sdk_for <version>: the SDK release a plugin of that version requires — the
-# newest go/ tag of the SDK on the same minor line, or $REQUIRES_SDK when it is
-# given. requires_sdk is what `w17ctl plugin dev` pins the engine by, and a
-# plugin built against a line's SDK (0.3: typed request metadata, no
-# OpenTelemetry) does not build on an older one: 0.3.0-rc.1 went out still
-# saying v0.1.0-rc.73 (cluster) and v0.2.2 (auth), so plugin dev generated
-# v0.2 code and smoke-built it against the 0.3 SDK.
+# oldest go/ tag on the same minor line whose go/ tree is the newest one's,
+# or $REQUIRES_SDK when it is given. requires_sdk is what `w17ctl plugin dev`
+# pins the engine by, and a plugin built against a line's SDK (0.3: typed
+# request metadata, no OpenTelemetry) does not build on an older one: 0.3.0-rc.1
+# went out still saying v0.1.0-rc.73 (cluster) and v0.2.2 (auth), so plugin dev
+# generated v0.2 code and smoke-built it against the 0.3 SDK. Not simply the
+# newest tag: an SDK tag is cut for all four languages, so a release that
+# changed TypeScript only (v0.3.5) tags an unchanged go/, and requiring it
+# refused every project still pinned to the release before (plugins v0.3.1).
+# A candidate requires its own SDK exactly.
+SDK_FLOOR_DIR="$(mktemp -d)"
+trap 'rm -rf "${SDK_FLOOR_DIR:?}"' EXIT
 sdk_for() {
-	local want
+	local want tags newest tree t floor
 	if [ -n "${REQUIRES_SDK:-}" ]; then echo "v${REQUIRES_SDK#v}"; return; fi
 	want="$(line "$1")"
-	git ls-remote --tags --refs "${SDK_REPO_URL:-https://github.com/wandering-compiler/sdk.git}" "refs/tags/go/v$want.*" |
-		sed 's|.*refs/tags/go/v||' | grep -E "$VERRE" | newest | sed 's/^/v/'
+	tags="$(git ls-remote --tags --refs "${SDK_REPO_URL:-https://github.com/wandering-compiler/sdk.git}" "refs/tags/go/v$want.*" |
+		sed 's|.*refs/tags/go/v||' | grep -E "$VERRE" | sed 's/-rc\./~rc./' | sort -V | sed 's/~rc\./-rc./' || true)"
+	newest="$(tail -1 <<<"$tags")"
+	[ -n "$newest" ] || return 0
+	case "$newest" in *-rc.*) echo "v$newest"; return ;; esac
+	[ -d "$SDK_FLOOR_DIR/sdk.git" ] ||
+		git clone -q --bare --filter=blob:none "${SDK_REPO_URL:-https://github.com/wandering-compiler/sdk.git}" "$SDK_FLOOR_DIR/sdk.git" ||
+		{ echo "!! cannot clone the SDK to find its go/ floor" >&2; exit 1; }
+	tree="$(git -C "$SDK_FLOOR_DIR/sdk.git" rev-parse "go/v$newest^{commit}:go")"
+	floor="$newest"
+	for t in $(grep -v -- -rc <<<"$tags" | sort -rV); do
+		[ "$t" = "$newest" ] && continue
+		[ "$(git -C "$SDK_FLOOR_DIR/sdk.git" rev-parse --quiet --verify "go/v$t^{commit}:go" || true)" = "$tree" ] || break
+		floor="$t"
+	done
+	echo "v$floor"
 }
 
 declare -a PLUGINS VERSIONS MODES
