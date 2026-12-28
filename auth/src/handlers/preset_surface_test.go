@@ -148,7 +148,7 @@ func presetSurface(t *testing.T, manifest string) map[string]string {
 		slotParent            string
 		inActions             bool
 		endpoint              = regexp.MustCompile(`^\s+- \{ ref: ([\w.]+),\s+method: (\w+),\s+path: ("[^"]*"|[^,\s]*),.*?feature: (\w+)`)
-		tool                  = regexp.MustCompile(`^\s+- \{ ref: ([\w.]+),\s+feature: (\w+) \}`)
+		tool                  = regexp.MustCompile(`^\s+- \{ ref: ([\w.]+),\s+feature: (\w+)(?: \}|,)`) // a tool may go on with its title and hints
 		slot                  = regexp.MustCompile(`^          (source|read|update|delete|create): [\w.]+`)
 	)
 	for _, line := range strings.Split(manifest[i:j], "\n") {
