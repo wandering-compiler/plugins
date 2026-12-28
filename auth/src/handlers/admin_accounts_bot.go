@@ -87,9 +87,10 @@ func (h *AuthServiceHandler) issueServiceAccountToken(ctx context.Context, req *
 			return nil, err
 		}
 		if orgID == "" {
-			// A machine account always belongs to one; none reads like "not a
-			// machine account", as IssueBotToken answers every such target.
-			return nil, status.Error(codes.PermissionDenied, errNotABotAccount.Error())
+			// A machine account always belongs to one; none reads like no
+			// such machine account, as IssueBotToken answers every such
+			// target (notInScope).
+			return nil, notInScope(ctx)
 		}
 		ctx = withBotOrg(ctx, orgID)
 	}

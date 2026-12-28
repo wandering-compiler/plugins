@@ -181,14 +181,14 @@ func TestSetBotAllowlistAndGetBotGuard(t *testing.T) {
 	if _, err := h.SetBotAllowlist(op, &pb.SetBotAllowlistReq{Cidrs: []string{"10.0.0.1"}}); status.Code(err) != codes.InvalidArgument {
 		t.Errorf("no user_id: %v", err)
 	}
-	if _, err := h.SetBotAllowlist(op, &pb.SetBotAllowlistReq{UserId: "nobody", Cidrs: []string{"10.0.0.1"}}); status.Code(err) != codes.PermissionDenied {
+	if _, err := h.SetBotAllowlist(op, &pb.SetBotAllowlistReq{UserId: "nobody", Cidrs: []string{"10.0.0.1"}}); status.Code(err) != codes.NotFound {
 		t.Errorf("unknown account: %v", err)
 	}
 	if _, err := h.SetBotAllowlist(op, &pb.SetBotAllowlistReq{UserId: "bot-1", Cidrs: []string{"nope"}}); detailOf(t, err).GetCode() != CodeBotAllowlistInvalid {
 		t.Errorf("bad entry: %v", err)
 	}
 	s.bot.Kind = pb.AccountKind_HUMAN
-	if _, err := h.GetBotGuard(op, &pb.GetBotGuardReq{UserId: "bot-1"}); status.Code(err) != codes.PermissionDenied {
+	if _, err := h.GetBotGuard(op, &pb.GetBotGuardReq{UserId: "bot-1"}); status.Code(err) != codes.NotFound {
 		t.Errorf("a person: %v", err)
 	}
 	if len(s.sets) != 0 {

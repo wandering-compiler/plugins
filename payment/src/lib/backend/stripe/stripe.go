@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/wandering-compiler/plugins/payment/lib/backend"
+	"github.com/wandering-compiler/sdk/go/lib/egress"
 )
 
 const defaultAPIBase = "https://api.stripe.com"
@@ -43,7 +44,7 @@ func WithBaseURL(u string) Option {
 	return func(b *Backend) { b.baseURL = strings.TrimRight(u, "/") }
 }
 
-// WithHTTPClient replaces the default client (20s timeout).
+// WithHTTPClient replaces the default client (20s timeout, the SDK's egress guard).
 func WithHTTPClient(c *http.Client) Option {
 	return func(b *Backend) { b.httpClient = c }
 }
@@ -51,14 +52,31 @@ func WithHTTPClient(c *http.Client) Option {
 // New builds a Stripe backend from the secret API key (sk_…).
 func New(apiKey string, opts ...Option) *Backend {
 	b := &Backend{
-		apiKey:     apiKey,
-		baseURL:    defaultAPIBase,
-		httpClient: &http.Client{Timeout: 20 * time.Second},
+		apiKey:  apiKey,
+		baseURL: defaultAPIBase,
 	}
 	for _, o := range opts {
 		o(b)
 	}
+	if b.httpClient == nil {
+		b.httpClient = defaultClient(b.baseURL)
+	}
 	return b
+}
+
+// defaultClient is the SDK's guarded client: it follows no redirect and
+// dials no private or loopback address — unless base is plain http, a
+// stripe-mock's address.
+func defaultClient(base string) *http.Client {
+	var allow []string
+	if strings.HasPrefix(base, "http://") {
+		allow = []string{"private", "loopback"}
+	}
+	c, err := egress.GuardedHTTPClient(20*time.Second, allow...)
+	if err != nil {
+		panic(err) // an unknown address class above: a bug of this file
+	}
+	return c
 }
 
 // Name identifies the driver.

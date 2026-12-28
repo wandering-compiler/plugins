@@ -1,8 +1,10 @@
 name: auth
 version: 0.3.0
-# 1.22 + SDK v0.3: the env entries carry semantic types (enum, url, host,
+# SDK v0.3: the env entries carry semantic types (enum, url, host,
 # age_recipient, a unit).
-requires_w17: ">=1.22"
+# The 0.3 line from 0.3.2 (requires_w17 names the w17 line now): auth_methods, and the
+# generated w17_auth_model.
+requires_w17: ">=0.3"
 requires_sdk: v0.3.0
 
 # v3 — explicit Go module anchor. Staging text-rewrites every
@@ -15,6 +17,187 @@ license: "MIT"
 
 channels:
   - events
+
+# 0.3.2 — this plugin's methods by what a domain's auth model rules about them
+# (docs: the auth model decision). Codegen holds a declared
+# (w17.domain).plugins[].auth_model to these lists:
+#   org_held   — act on an organization a caller administers, or on the
+#                realm's catalogue: a role every account gets must not grant
+#                them realm-wide in a multi realm, and a surface publishing one
+#                needs an endpoint ACL;
+#   lock_gated — org-held methods this plugin refuses unless the ACL lock
+#                gates them, so publishing one needs no ACL of the surface's;
+#   sign_up    — registration: a closed or federated realm publishes none.
+# handlers/auth_methods_manifest_test.go holds the lists to the service and to
+# the gates the handlers have.
+auth_methods:
+  org_held:
+    - InviteToOrg
+    - RevokeOrgInvite
+    - ListOrgInvites
+    - UpdateOrgMembershipRole
+    - RemoveOrgMembership
+    - RemoveOrganization
+    - CreateBot
+    - IssueBotToken
+    - ListBots
+    - SetBotAllowlist
+    - SetBotRoles
+    - CreateOrgRole
+    - UpdateOrgRole
+    - DeleteOrgRole
+    - CreateOrgTeam
+    - UpdateOrgTeam
+    - DeleteOrgTeam
+    - AddOrgTeamMember
+    - RemoveOrgTeamMember
+    - SetOrgTeamRoles
+    - DefineOrgProductRole
+    - RetireOrgProductRole
+    - AssignOrgProductRole
+    - RevokeOrgProductRole
+    # The storage tier's own (AuthQuery, AuthMutation), which a surface can bind too.
+    - ListOrgInvitesByOrg
+    - CreateBotUser
+    - SetBotAllowedCidrs
+    - RecordBotTokenUse
+    - CreateRole
+    - UpdateRole
+    - ClaimRoleForOrg
+    - UpdateOrgRoleLabel
+    - DeleteRole
+    - SuspendOrganizations
+    - ResumeOrganizations
+    - AssignRoleToUser
+    - RevokeRoleFromUser
+    - AddPermissionToRole
+    - RemovePermissionFromRole
+    - AddOrgMembership
+    - UpdateOrganization
+    - DeleteOrganization
+    - SetOrgMembershipKind
+    - UpdateOrgMembership
+    - MarkOrgMembershipRemoved
+    - EraseOrgInviteAddress
+    - CreateOrgInvite
+    - BindOpenOrgInvite
+    - ConsumeOrgInviteByToken
+    - CloseExpiredOrgInvite
+    - CloseExpiredOrgInviteOfMailbox
+    - CloseOrgInvitesOfOrg
+    - CloseOrgInvite
+    - CreateTeam
+    - UpdateTeam
+    - DeleteTeam
+    - InsertProductRoleDef
+    - UpdateProductRoleDef
+    - EndProductRoleDef
+    - AddTokenProductRole
+    - GrantProductRoleRow
+    - EndProductRoleGrantRow
+    - EndUserProductRoleGrantsInOrg
+    - EndProductRoleGrantsOfOrg
+    - AllowOrgProductRow
+    - EndOrgProductAllowanceRow
+    - InsertProductPlanRow
+    - EndProductPlanRow
+    - AddProductPlanLineRow
+    - EndProductPlanLineRow
+    - AssignOrgProductPlanRow
+    - EndOrgProductPlanAssignmentRow
+    - EnableOrgPackage
+    - EndOrgPackage
+    - BindOrgHostRow
+    - EndOrgHostRow
+    - SetOrgTwoFactorPolicyRow
+    - EndOrgTwoFactorPolicyRow
+    - SetOrgEmailProofPolicyRow
+    - EndOrgEmailProofPolicyRow
+    - SetOrgSignUpPolicyRow
+    - PinOrgSignUpPolicySnapshotRow
+    - EndOrgSignUpPolicyRow
+    - AddTeamMember
+    - RemoveTeamMember
+    - GrantTeamRole
+    - RevokeTeamRole
+    - EndUserTeamMemberships
+    - EndTeamsOfOrg
+    - InviteToOrgAdmin
+    - RevokeOrgInvites
+    - AddOrgMemberAdmin
+    - CreateOrganizationAdmin
+    - UpdateOrgMembershipKind
+    - CreateServiceAccount
+    - IssueServiceAccountToken
+    - AssignRealmRole
+    - RevokeRealmRole
+    - DefineProductRole
+    - RetireProductRole
+    - RetireProductRoles
+    - AssignProductRole
+    - RevokeProductRole
+    - RevokeProductRoles
+    - AllowOrgProduct
+    - DisallowOrgProduct
+    - DisallowOrgProducts
+    - SetOrgProductPlan
+    - CreateProductPlan
+    - DeleteProductPlan
+    - AddProductPlanLine
+    - RemoveProductPlanLine
+    - AddOrgPackage
+    - RemoveOrgPackage
+    - BindOrgHost
+    - UnbindOrgHost
+    - SetOrgTwoFactorPolicy
+    - ClearOrgTwoFactorPolicy
+    - SetMyOrgTwoFactorPolicy
+    - ClearMyOrgTwoFactorPolicy
+    - SetOrgEmailProof
+    - ClearOrgEmailProof
+    - SetMyOrgEmailProof
+    - ClearMyOrgEmailProof
+    - SetOrgSignUpPolicy
+    - ClearOrgSignUpPolicy
+  lock_gated:
+    - InviteToOrgAdmin
+    - RevokeOrgInvites
+    - AddOrgMemberAdmin
+    - CreateOrganizationAdmin
+    - UpdateOrgMembershipKind
+    - CreateServiceAccount
+    - IssueServiceAccountToken
+    - AssignRealmRole
+    - RevokeRealmRole
+    - DefineProductRole
+    - RetireProductRole
+    - RetireProductRoles
+    - AssignProductRole
+    - RevokeProductRole
+    - RevokeProductRoles
+    - AllowOrgProduct
+    - DisallowOrgProduct
+    - DisallowOrgProducts
+    - SetOrgProductPlan
+    - CreateProductPlan
+    - DeleteProductPlan
+    - AddProductPlanLine
+    - RemoveProductPlanLine
+    - AddOrgPackage
+    - RemoveOrgPackage
+    - BindOrgHost
+    - UnbindOrgHost
+    - SetOrgTwoFactorPolicy
+    - ClearOrgTwoFactorPolicy
+    - SetMyOrgTwoFactorPolicy
+    - ClearMyOrgTwoFactorPolicy
+    - SetOrgEmailProof
+    - ClearOrgEmailProof
+    - SetMyOrgEmailProof
+    - ClearMyOrgEmailProof
+    - SetOrgSignUpPolicy
+    - ClearOrgSignUpPolicy
+  sign_up: [SignUp, ConfirmSignUp]
 
 # Plugin-author env-var contract. Each entry becomes one
 # PascalCase field on the codegen-emitted EnvConfig the plugin's
@@ -120,6 +303,10 @@ env:
     unit: days
     default: "365"
     description: "How long (days) an approved MCP client stays connected at most (oauth_server); after it the user approves again. <= 0 falls back to 365."
+  - name: cli_loopback_redirects
+    type: bool
+    default: "true"
+    description: "Whether a cli_login code may be issued for a loopback redirect (http://127.0.0.1, [::1], localhost), which needs no registered client (RFC 8252: a CLI on the user's own machine). Set false in a deployment whose clients are all web apps: then only a registered (client_id, redirect_uri) is approved, and no unregistered program can be handed a session. w17ctl-style CLIs of the project stop signing in with it off."
   - name: oauth_dynamic_registration
     type: bool
     default: "true"
@@ -144,6 +331,10 @@ env:
     type: string
     default: ""
     description: "GENERATED — do not set it: codegen fills it from the domain's audience surfaces (membership_kinds). Who each audience admits and the variable carrying its MCP surface's public URL, as <audience>:<kind>|<kind>:<URL variable>:<kind>|<kind> entries joined by ';' — the last field the kinds a caller it admits may invite. With oauth_server, the consent page offers an MCP client only the organizations where the user holds a membership of a kind the client's audience admits; with org_invite, an invitation's kind is held to what the inviter may invite. Checked at boot."
+  - name: w17_auth_model
+    type: string
+    default: ""
+    description: "GENERATED — do not set it: codegen fills it from the activation's auth_model ((w17.domain).plugins[].auth_model) and bakes it into the binary, as axis=value pairs joined by ';'. Empty = the domain declares no model. The plugin refuses what the model rules out from the project's own code too: SignUp, ConfirmSignUp and an account created through an identity provider in a closed or federated realm, CreateApiToken in an mcp_only one. Parsed at boot; a malformed value refuses it."
   - name: w17_packages
     type: string
     default: ""
@@ -168,7 +359,19 @@ env:
     type: url
     schemes: [https, http]
     default: ""
-    description: "The public origin the OAuth callback is reachable at (scheme, host, port: e.g. https://app.example.com), used to build redirect_uri (oauth feature). Empty = derived from the request host. A 0.3 gateway adds its REST surface's prefix after it, so redirect_uri is the route the gateway serves (https://app.example.com/api/v1/auth/oauth/<provider>/callback) — register that URL with the provider. Below 0.3 the gateway does not send the prefix: write it into this value (https://app.example.com/api/v1); it is not added twice."
+    description: "The public origin the OAuth callback is reachable at (scheme, host, port: e.g. https://app.example.com; a development stack: http://localhost:<port>), used to build redirect_uri (oauth feature). REQUIRED with the oauth feature: the boot refuses it empty, because the callback URL is never built from the request's Host (a header the caller writes). A 0.3 gateway adds its REST surface's prefix after it, so redirect_uri is the route the gateway serves (https://app.example.com/api/v1/auth/oauth/<provider>/callback) — register that URL with the provider. Below 0.3 the gateway does not send the prefix: write it into this value (https://app.example.com/api/v1); it is not added twice."
+  - name: oauth_callback_origins
+    type: url
+    list: true
+    schemes: [https, http]
+    default: ""
+    description: "Further public origins the OAuth callback is reachable at (oauth feature): a comma- or space-separated list, for a deployment serving its organizations on hosts of their own (org_hosts: https://acme.example.com). A sign-in started on one of them comes back to it; one started on any other host comes back to oauth_redirect_base. The request's host only chooses among these, by an exact match with its port; it is never put into the URL itself. Register each origin's callback URL with the provider. Empty (the default) = every sign-in comes back to the base. An entry that is not an origin, or a host named twice, fails the boot."
+  - name: oauth_provider_allow
+    type: enum
+    list: true
+    choices: [private, loopback, link_local]
+    default: ""
+    description: "The address classes beyond the public internet an OAuth provider's token and userinfo URLs may resolve to (oauth feature): private (RFC 1918, fc00::/7, 100.64.0.0/10), loopback, link_local — comma-separated. Empty (the default) = public addresses only. The provider URLs are a row an administrator edits, so the plugin fetches them through the SDK's egress guard: every dial is checked on the address actually dialled (after DNS, so a rebinding name is caught), no redirect is followed and no proxy is taken from the environment. Set private for a provider on the deployment's own network (a Keycloak beside the app); a development stack whose fake provider is a container sets private too, or loopback for one on the host."
   - name: invite_only
     type: bool
     default: "true"
@@ -1841,7 +2044,6 @@ msgids:
   - "This machine account holds a role with permissions you do not hold, so you cannot issue a token for it."
   - "This machine account is disabled. Enable it before issuing a token."
   - "This member holds a role with permissions you do not have, so you cannot change or remove their membership."
-  - "This membership belongs to another organization."
   - "This organization admits only a confirmed email address, and this registration cannot confirm one."
   - "This organization already has a team named {name}."
   - "This organization is suspended by the operators of the service. Contact them to have it restored."
@@ -1861,7 +2063,6 @@ msgids:
   - "This sign-in request has expired or was already answered. Start again from the application."
   - "This team holds a role with permissions you do not have, so you cannot change its members or delete it."
   - "This would leave no active account able to administer the realm. Give someone else an administrator role first."
-  - "Tokens can be issued only for the machine accounts of your organization."
   - "Too many wrong codes. Wait 15 minutes and try again."
   - "Too many wrong passwords. Wait 15 minutes and try again."
   - "Too many wrong passwords. Wait a while and try again."

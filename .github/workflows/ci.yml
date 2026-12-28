@@ -212,19 +212,15 @@ jobs:
       plugins_ref: ${{ github.event.pull_request.head.sha || github.sha }}
       # The plugins are on the 0.3 line (requires_sdk), and a plugin of one
       # line is refused in a project of another. Until 0.3 is released they
-      # are adopted into a pinned commit of examples next, whose bookshop and
-      # reference are release/v0.3.1's with the SDK pin on v0.3.4 (their locks
-      # signed by production), with the newest prerelease w17ctl (the stable
-      # one generates up to v0.2). The console refuses an SDK pin older than
-      # the one it generates against, so each release moves examples_ref; a
-      # commit and not the branch, which may run ahead of the console. Once
-      # the examples' main is on 0.3: examples_ref back to main,
-      # w17ctl_version empty.
-      examples_ref: 170fbbc65b4b23d5fdabe608bf0fab6b462dd2c5
-      # The two examples the release branch had on this line. The commit has
-      # two more, neither of which can run here: rpc-cli pins the candidate
-      # v0.3.0-rc.8, which the console refuses, and single-binary's ecb client
-      # does not verify with the released w17ctl.
+      # are adopted into a pinned commit of examples next: bookshop and
+      # reference of release/v0.3.4 (locks signed by production) with
+      # reference's cover upload a real image, which the next SDK asks for.
+      # The newest prerelease w17ctl runs them (the stable one generates up to
+      # v0.2). Each release moves examples_ref to its release branch; at the
+      # 0.3 release: examples_ref back to main, w17ctl_version empty.
+      examples_ref: f236ab0243deef1595d84567ecb784423f58301e
+      # The two that release branch has on this line; the commit has more, on
+      # vocabulary the console may not serve yet.
       examples: bookshop reference
       codegen_line: v0.3
       w17ctl_version: pre

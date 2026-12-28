@@ -167,6 +167,7 @@ func TestEveryTokenRevocationIsAGuardedUpdate(t *testing.T) {
 		"BeginUserErasure":         {pb.RevokeReason_REVOKE_REASON_USER_ERASED, ":revoked_by"},
 		"RevokeOAuthGrant":         {pb.RevokeReason_REVOKE_REASON_GRANT_REVOKED, ":revoked_by"},
 		"RevokeOAuthCodeSession":   {pb.RevokeReason_REVOKE_REASON_CODE_REPLAYED, ""},
+		"RevokeCliCodeSession":     {pb.RevokeReason_REVOKE_REASON_CODE_REPLAYED, ""},
 	}
 	setRe := regexp.MustCompile(`UPDATE @module\.UserToken SET revoked_at = NOW\(\), (?:revoked_by = (:\w+), )?revoke_reason = (\d+) WHERE ([^"]*)"`)
 	seen := map[string]bool{}
@@ -206,10 +207,11 @@ func TestEveryTokenRevocationIsAGuardedUpdate(t *testing.T) {
 	// RevokeDeviceTokens in the same device revocation, for the API tokens
 	// the device created — so it shares its reason. Nor is DisableUser: it is
 	// DisableUsers for one account (the admin's Disable action, with its
-	// event), the same cause.
+	// event), the same cause. Nor is RevokeCliCodeSession: a replayed code is
+	// one cause, whichever of the two code flows issued it.
 	reasons := map[pb.RevokeReason]string{}
 	for name, w := range paths {
-		if name == "RevokeApprovedApiTokens" || name == "DisableUser" {
+		if name == "RevokeApprovedApiTokens" || name == "DisableUser" || name == "RevokeCliCodeSession" {
 			continue
 		}
 		if other, dup := reasons[w.reason]; dup {

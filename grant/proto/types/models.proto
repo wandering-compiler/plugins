@@ -19,11 +19,28 @@ syntax = "proto3";
 package w17.contrib.grant;
 
 import "google/protobuf/timestamp.proto";
+import "w17/contract.proto";
 import "w17/contrib.proto";
 import "w17/db.proto";
 import "w17/field.proto";
 
 option go_package = "@project;@pkg";
+
+// EnvelopeStatus — the states of an Envelope. Envelope.status stores the
+// value NAME (a string carrier), so the names are the stored values: they are
+// lower-case because that is what every row written before the state machine
+// holds ('proposed', 'approved', 'rejected', 'superseded'), what a fixture
+// seeding an approved envelope writes (SPEC.md, "Seeding an approved
+// envelope") and what the API answers in `status`. Renaming one would
+// re-mean stored rows; append a new state, never reorder (the PostgreSQL
+// enum's order is its declaration order).
+enum EnvelopeStatus {
+  ENVELOPE_STATUS_UNSPECIFIED = 0;
+  proposed   = 1;
+  approved   = 2;
+  rejected   = 3;
+  superseded = 4;
+}
 
 // Envelope — one version of an organization's presentation. status is
 // `proposed`, `approved`, `rejected` or `superseded`; at most one is
@@ -43,7 +60,35 @@ message Envelope {
 
   string id               = 1  [(w17.field) = { type: UUID, pk: true, default_auto: UUID_V7 }];
   string org_id           = 2  [(w17.field) = { type: UUID }];
-  string status           = 3  [(w17.field) = { type: CHAR, max_len: 16 }];
+  // status — the envelope's lifecycle, enforced by the generated storage
+  // handler (the security contract): an insert writes `proposed`; the
+  // backoffice approves or rejects a proposal (decided_by is the caller,
+  // written by storage — no request can name another decider); an approval
+  // supersedes the organization's previous approved version. Rejected and
+  // superseded versions are final, and no version is ever deleted. A write
+  // from any other state is refused (TRANSITION_NOT_ALLOWED).
+  //
+  // No four-eyes rule (distinct_from proposed_by) on approve: the backoffice
+  // is the plugin's trust root — it decides every organization's proposal —
+  // so refusing an operator their own organization's proposal guards
+  // against nobody, and would leave a platform with one operator unable to
+  // approve its own organization's envelope. No transition permission
+  // either: the backoffice's methods already require the endpoint ACL
+  // (realmOnly), and a permission code names the activation's module, which
+  // the plugin cannot know.
+  string status = 3 [
+    (w17.field) = { type: ENUM, choices: "w17.contrib.grant.EnvelopeStatus" },
+    (w17.state) = {
+      initial: ["proposed"]
+      transitions: [
+        { name: "approve",   from: ["proposed"], to: "approved",   actor: { stamp: "decided_by" } },
+        { name: "reject",    from: ["proposed"], to: "rejected",   actor: { stamp: "decided_by" } },
+        { name: "supersede", from: ["approved"], to: "superseded" }
+      ]
+      terminal: ["rejected", "superseded"]
+      no_delete: true
+    }
+  ];
   string display_name     = 4  [(w17.field) = { type: CHAR, max_len: 200 }];
   string logo_light_url   = 5  [(w17.field) = { type: CHAR, max_len: 2000, blank: true, default_string: "" }];
   string logo_dark_url    = 6  [(w17.field) = { type: CHAR, max_len: 2000, blank: true, default_string: "" }];

@@ -474,8 +474,8 @@ func TestIssueBotToken_RefusesABadKeyAfterTheChecks(t *testing.T) {
 	s := newKeyStore()
 	h := &AuthServiceHandler{Query: s, Mutation: s}
 	_, err := h.IssueBotToken(operatorCtx("op-1", ""), &pb.IssueBotTokenReq{UserId: "nobody", PublicKey: "garbage"})
-	if status.Code(err) != codes.PermissionDenied {
-		t.Fatalf("an unknown account with a bad key: %v, want the account refusal", err)
+	if status.Code(err) != codes.NotFound {
+		t.Fatalf("an unknown account with a bad key: %v, want the account refusal (NotFound)", err)
 	}
 	// No key at all is a bearer token now (device/bot-bearer), not a refusal.
 	for jwk, code := range map[string]string{`{"kty":"OKP","crv":"Ed25519","x":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo","d":"` + privateD + `"}`: CodeDeviceKeyInvalid} {

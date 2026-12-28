@@ -100,7 +100,9 @@ func TestRegisterPlugin_WiresHandlerAndShutdown(t *testing.T) {
 	reg := &fakeRegistry{}
 	clients := fakeClientSet{query: noopQuery{}, mutation: noopMutation{}}
 
-	if err := auth.RegisterPlugin(&gen.EnvConfig{DeliveryRecipient: testRecipient}, reg, clients); err != nil {
+	// The test build compiles every feature, oauth included, which boots only
+	// with oauth_redirect_base.
+	if err := auth.RegisterPlugin(&gen.EnvConfig{DeliveryRecipient: testRecipient, OauthRedirectBase: "https://app.example"}, reg, clients); err != nil {
 		t.Fatalf("RegisterPlugin: %v", err)
 	}
 	if reg.auth == nil {
@@ -130,7 +132,7 @@ func TestRegisterPlugin_UnknownPasswordHashAlgoFailsBoot(t *testing.T) {
 		}
 	}
 	for _, algo := range []string{"", "argon2id", "bcrypt", "scrypt", "pbkdf2", "pbkdf2-sha256"} {
-		if err := auth.RegisterPlugin(&gen.EnvConfig{PasswordHashAlgo: algo, DeliveryRecipient: testRecipient}, &fakeRegistry{}, fakeClientSet{query: noopQuery{}, mutation: noopMutation{}}); err != nil {
+		if err := auth.RegisterPlugin(&gen.EnvConfig{PasswordHashAlgo: algo, DeliveryRecipient: testRecipient, OauthRedirectBase: "https://app.example"}, &fakeRegistry{}, fakeClientSet{query: noopQuery{}, mutation: noopMutation{}}); err != nil {
 			t.Errorf("password_hash_algo=%q refused: %v", algo, err)
 		}
 	}

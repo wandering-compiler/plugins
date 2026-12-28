@@ -100,11 +100,11 @@ func TestIssueBotToken_ABearerTokenIsForAMachineAccountOnly(t *testing.T) {
 	withoutOrgs(t)
 	s := newKeyStore()
 	h := &AuthServiceHandler{Query: s, Mutation: s}
-	if _, err := h.IssueBotToken(operatorCtx("op-1", ""), &pb.IssueBotTokenReq{UserId: "nobody"}); status.Code(err) != codes.PermissionDenied {
+	if _, err := h.IssueBotToken(operatorCtx("op-1", ""), &pb.IssueBotTokenReq{UserId: "nobody"}); status.Code(err) != codes.NotFound {
 		t.Fatalf("unknown account: %v", err)
 	}
 	s.bot.Kind = pb.AccountKind_HUMAN
-	if _, err := h.IssueBotToken(operatorCtx("op-1", ""), &pb.IssueBotTokenReq{UserId: "bot-1"}); status.Code(err) != codes.PermissionDenied {
+	if _, err := h.IssueBotToken(operatorCtx("op-1", ""), &pb.IssueBotTokenReq{UserId: "bot-1"}); status.Code(err) != codes.NotFound {
 		t.Fatalf("a person: %v", err)
 	}
 	if len(s.bearerMinted) != 0 {

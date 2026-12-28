@@ -24,6 +24,8 @@ type store struct {
 	pb.GrantQueryClient
 	pb.GrantMutationClient
 	envelopes []*pb.EnvelopeRow
+	// decidedBy is who each decision stamped, in order.
+	decidedBy []string
 }
 
 func (s *store) InsertEnvelope(_ context.Context, in *pb.InsertEnvelopeReq, _ ...grpc.CallOption) (*pb.InsertEnvelopeResp, error) {
@@ -32,15 +34,34 @@ func (s *store) InsertEnvelope(_ context.Context, in *pb.InsertEnvelopeReq, _ ..
 	return &pb.InsertEnvelopeResp{Id: id}, nil
 }
 
-func (s *store) ApproveEnvelopeRow(_ context.Context, in *pb.ApproveEnvelopeRowReq, _ ...grpc.CallOption) (*pb.DecidedEnvelope, error) {
-	var target *pb.EnvelopeRow
+// transition answers as the generated storage handler does for a guarded
+// transition of Envelope.status (the security contract): no row is NotFound,
+// a row outside the source state is FailedPrecondition with
+// TRANSITION_NOT_ALLOWED, and the decider stamped is the CALLER of the call —
+// the request has no field for it.
+func (s *store) transition(ctx context.Context, id string) (*pb.EnvelopeRow, error) {
 	for _, e := range s.envelopes {
-		if e.GetId() == in.GetId() && e.GetStatus() == StatusProposed {
-			target = e
+		if e.GetId() != id {
+			continue
 		}
+		if e.GetStatus() != StatusProposed {
+			st, _ := status.New(codes.FailedPrecondition, "transition not allowed").WithDetails(&w17pb.ErrorDetail{Code: "TRANSITION_NOT_ALLOWED"})
+			return nil, st.Err()
+		}
+		caller, err := callerID(ctx)
+		if err != nil {
+			return nil, err
+		}
+		s.decidedBy = append(s.decidedBy, caller)
+		return e, nil
 	}
-	if target == nil {
-		return nil, status.Error(codes.NotFound, "not pending")
+	return nil, status.Error(codes.NotFound, "The item you asked for does not exist.")
+}
+
+func (s *store) ApproveEnvelopeRow(ctx context.Context, in *pb.ApproveEnvelopeRowReq, _ ...grpc.CallOption) (*pb.DecidedEnvelope, error) {
+	target, err := s.transition(ctx, in.GetId())
+	if err != nil {
+		return nil, err
 	}
 	for _, e := range s.envelopes {
 		if e.GetOrgId() == target.GetOrgId() && e.GetStatus() == StatusApproved {
@@ -52,14 +73,13 @@ func (s *store) ApproveEnvelopeRow(_ context.Context, in *pb.ApproveEnvelopeRowR
 	return decided(target), nil
 }
 
-func (s *store) RejectEnvelopeRow(_ context.Context, in *pb.RejectEnvelopeRowReq, _ ...grpc.CallOption) (*pb.DecidedEnvelope, error) {
-	for _, e := range s.envelopes {
-		if e.GetId() == in.GetId() && e.GetStatus() == StatusProposed {
-			e.Status, e.DecisionNote, e.DecidedAt = StatusRejected, in.GetDecisionNote(), timestamppb.Now()
-			return decided(e), nil
-		}
+func (s *store) RejectEnvelopeRow(ctx context.Context, in *pb.RejectEnvelopeRowReq, _ ...grpc.CallOption) (*pb.DecidedEnvelope, error) {
+	e, err := s.transition(ctx, in.GetId())
+	if err != nil {
+		return nil, err
 	}
-	return nil, status.Error(codes.NotFound, "not pending")
+	e.Status, e.DecisionNote, e.DecidedAt = StatusRejected, in.GetDecisionNote(), timestamppb.Now()
+	return decided(e), nil
 }
 
 // decided is the row as the decision's RETURNING reads it.
@@ -297,6 +317,62 @@ func TestEnvelopeDecisions_AnswerWhatWasDecided(t *testing.T) {
 		got.GetFields().GetDisplayName() != "Acme 2" || got.GetDecisionNote() != "logo missing" ||
 		got.GetProposedAt() == nil || got.GetDecidedAt() == nil {
 		t.Errorf("reject answered %+v, want the whole rejected version", got)
+	}
+}
+
+// A decision follows the state machine storage enforces: a decided envelope
+// cannot be decided again — approving or rejecting it answers storage's
+// FailedPrecondition with TRANSITION_NOT_ALLOWED, passed through unchanged,
+// and changes nothing — an id that names no envelope is NotFound, and the
+// decider stamped is the caller of the call, whatever the request says.
+func TestEnvelopeDecisions_FollowTheStateMachine(t *testing.T) {
+	s := &store{}
+	h := &GrantServiceHandler{Query: s, Mutation: s, Lock: &acllock.Lock{Permissions: map[string]int{
+		"GRANT_GRANT_SERVICE_APPROVE_ENVELOPE": 1, "GRANT_GRANT_SERVICE_REJECT_ENVELOPE": 2}}}
+	v1, err := h.ProposeEnvelope(as("admin", "org-acme"), &pb.ProposeEnvelopeReq{Fields: &pb.EnvelopeFields{DisplayName: "Acme"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.RejectEnvelope(as("ops", ""), &pb.RejectEnvelopeReq{Id: v1.GetId(), Note: "no"}); err != nil {
+		t.Fatal(err)
+	}
+	notAllowed := func(what string, err error) {
+		t.Helper()
+		if status.Code(err) != codes.FailedPrecondition || userDetail(t, err).GetCode() != "TRANSITION_NOT_ALLOWED" {
+			t.Errorf("%s: err = %v, want FailedPrecondition TRANSITION_NOT_ALLOWED", what, err)
+		}
+	}
+	_, err = h.ApproveEnvelope(as("ops", ""), &pb.ApproveEnvelopeReq{Id: v1.GetId()})
+	notAllowed("approving a rejected envelope", err)
+	_, err = h.RejectEnvelope(as("ops", ""), &pb.RejectEnvelopeReq{Id: v1.GetId()})
+	notAllowed("rejecting a rejected envelope", err)
+	if got := s.envelopes[0].GetStatus(); got != StatusRejected {
+		t.Errorf("a refused decision changed the envelope to %s", got)
+	}
+
+	v2, _ := h.ProposeEnvelope(as("admin", "org-acme"), &pb.ProposeEnvelopeReq{Fields: &pb.EnvelopeFields{DisplayName: "Acme 2"}})
+	if _, err := h.ApproveEnvelope(as("ops-2", ""), &pb.ApproveEnvelopeReq{Id: v2.GetId()}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = h.ApproveEnvelope(as("ops", ""), &pb.ApproveEnvelopeReq{Id: v2.GetId()})
+	notAllowed("approving an approved envelope again", err)
+
+	for name, call := range map[string]func() error{
+		"approve": func() error {
+			_, err := h.ApproveEnvelope(as("ops", ""), &pb.ApproveEnvelopeReq{Id: "env-none"})
+			return err
+		},
+		"reject": func() error {
+			_, err := h.RejectEnvelope(as("ops", ""), &pb.RejectEnvelopeReq{Id: "env-none"})
+			return err
+		},
+	} {
+		if err := call(); status.Code(err) != codes.NotFound {
+			t.Errorf("%s of an envelope that does not exist: err = %v, want NotFound", name, err)
+		}
+	}
+	if want := []string{"ops", "ops-2"}; len(s.decidedBy) != 2 || s.decidedBy[0] != want[0] || s.decidedBy[1] != want[1] {
+		t.Errorf("decided_by stamped %v, want the callers %v", s.decidedBy, want)
 	}
 }
 

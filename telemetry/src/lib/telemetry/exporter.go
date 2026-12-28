@@ -74,6 +74,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/wandering-compiler/sdk/go/lib/egress"
 	"github.com/wandering-compiler/sdk/go/lib/metrics"
 	"github.com/wandering-compiler/sdk/go/lib/sysevents/exporter"
 	syseventspb "github.com/wandering-compiler/sdk/go/pb/w17/sysevents"
@@ -159,7 +160,14 @@ func (o Options) withDefaults() Options {
 		o.StaleAfter = DefaultStaleAfter
 	}
 	if o.Client == nil {
-		o.Client = &http.Client{Timeout: o.Timeout}
+		// No redirect is followed: Go would carry the export's headers (a
+		// backend's API key) to wherever one points. A collector commonly
+		// runs beside the deployment, so its own networks are allowed.
+		c, err := egress.GuardedHTTPClient(o.Timeout, "private", "loopback", "link_local")
+		if err != nil {
+			panic(err) // an unknown address class above: a bug of this file
+		}
+		o.Client = c
 	}
 	o.Sampling = o.Sampling.withDefaults()
 	return o

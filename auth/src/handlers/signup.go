@@ -69,6 +69,11 @@ func (h *AuthServiceHandler) SignUp(ctx context.Context, req *pb.SignUpReq) (_ *
 		attempt.publicComputer = req.GetPublicComputer()
 		defer func() { h.endSignIn(ctx, attempt, err) }()
 	}
+	// The realm's auth model first (the attempt above records it): a closed or federated one takes no
+	// registration, from a surface or from the project's own code.
+	if err := h.refuseRegistration(); err != nil {
+		return nil, err
+	}
 	// The erased-account domain first: it is refused whoever asks, so the
 	// answer says nothing about any account.
 	if err := refuseReservedEmail(ctx, req.GetEmail()); err != nil {

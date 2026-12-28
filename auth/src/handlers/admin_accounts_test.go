@@ -8,6 +8,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/wandering-compiler/sdk/go/lib/acllock"
 
@@ -266,8 +267,10 @@ func (m *adminAccountsMock) ListUserOrgs(context.Context, *pb.ListUserOrgsReq, .
 
 func TestIssueServiceAccountToken_AnAccountOfNoOrganization(t *testing.T) {
 	h, _ := newAdminAccounts(false)
-	if _, err := h.IssueServiceAccountToken(ctxWithCaller("ops"), &pb.IssueServiceAccountTokenReq{Ids: []string{"b"}}); status.Code(err) != codes.PermissionDenied {
-		t.Errorf("no organization: %v, want PermissionDenied", err)
+	ctx := ctxWithCaller("ops")
+	_, err := h.IssueServiceAccountToken(ctx, &pb.IssueServiceAccountTokenReq{Ids: []string{"b"}})
+	if status.Code(err) != codes.NotFound || !proto.Equal(status.Convert(err).Proto(), status.Convert(notInScope(ctx)).Proto()) {
+		t.Errorf("no organization: %v, want the not-found answer of an id that names nothing", err)
 	}
 }
 

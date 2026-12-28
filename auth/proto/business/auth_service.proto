@@ -3316,6 +3316,14 @@ message CliTokenResp {
   option (w17.contrib.plugin_feature) = "cli_login";
   string token   = 1 [(w17.field) = { blank: true, sensitive: true }]; // opaque bearer the CLI stores in ~/.w17/auth.yaml
   string user_id = 2;
+  // When the issued session ends (as SignInResp.expires_at): the approving
+  // session's end, capped by session_token_ttl_seconds. A facade that hands
+  // this session to a browser copies it: the web session's cookie takes its
+  // lifetime from it.
+  google.protobuf.Timestamp expires_at = 3 [(w17.field) = { type: DATETIME }];
+  // The approving session was signed in with "this is a public computer", and
+  // so is this one: a web client keeps its token in session storage only.
+  bool public_computer = 4;
 }
 
 // ── org_membership business messages (multi-org) ────────────
