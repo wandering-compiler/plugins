@@ -168,7 +168,11 @@ env:
     type: url
     schemes: [https, http]
     default: ""
-    description: "The public origin the OAuth callback is reachable at (scheme, host, port: e.g. https://app.example.com), used to build redirect_uri (oauth feature). Empty = derived from the request host. A 0.3 gateway adds its REST surface's prefix after it, so redirect_uri is the route the gateway serves (https://app.example.com/api/v1/auth/oauth/<provider>/callback) — register that URL with the provider. Below 0.3 the gateway does not send the prefix: write it into this value (https://app.example.com/api/v1); it is not added twice."
+    description: "The public origin the OAuth callback is reachable at (scheme, host, port: e.g. https://app.example.com), used to build redirect_uri (oauth feature). Empty = derived from the request host. A 0.3 gateway adds its REST surface's prefix after it, so redirect_uri is the route the gateway serves (https://app.example.com/api/v1/auth/oauth/<provider>/callback) — register that URL with the provider. Below 0.3 the gateway does not send the prefix: write it into this value (https://app.example.com/api/v1); it is not added twice. A callback your own app serves (a route that calls OAuthComplete, the 0.2 URL): oauth_redirect_rest_prefix=false."
+  - name: oauth_redirect_rest_prefix
+    type: bool
+    default: "true"
+    description: "Whether redirect_uri carries the REST surface's prefix the 0.3 gateway sends (oauth feature). true (the default) = <base>/api/v1/auth/oauth/<provider>/callback, the gateway's own route. false = <base>/auth/oauth/<provider>/callback, as on 0.2: for a project whose callback is a route of its own app that completes the sign-in with OAuthComplete. Either way, register exactly that URL with every provider; moving from 0.2 with the default changes it."
   - name: invite_only
     type: bool
     default: "true"
