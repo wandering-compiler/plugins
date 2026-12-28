@@ -32,6 +32,17 @@ func TestOAuthRedirectURI_FromTheConfiguredBaseOnly(t *testing.T) {
 	}
 }
 
+// The boot check reads the base trimmed; so does the URL built from it.
+func TestOAuthRedirectURI_ABaseWithSpacesAround(t *testing.T) {
+	h := &AuthServiceHandler{OAuthRedirectBase: " https://id.example.com/ "}
+	if err := checkOAuthConfig(h); err != nil {
+		t.Fatalf("the boot refuses it: %v", err)
+	}
+	if got, err := h.oauthRedirectURI(context.Background(), "google"); err != nil || got != "https://id.example.com/auth/oauth/google/callback" {
+		t.Errorf("%q, %v", got, err)
+	}
+}
+
 // A sign-in started on a configured origin comes back to it; the request's
 // host chooses only by an exact match, and any other host gets the base.
 func TestOAuthRedirectURI_AConfiguredOrigin(t *testing.T) {

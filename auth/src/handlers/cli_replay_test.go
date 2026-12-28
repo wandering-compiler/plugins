@@ -112,3 +112,25 @@ func TestCliAuthorize_LoopbackOff(t *testing.T) {
 		t.Errorf("a registered client: %v", err)
 	}
 }
+
+// A verifier too short to match anything is still a replay when the code was
+// redeemed before, and spends no live code.
+func TestCliToken_AReplayWithoutAVerifierEndsTheSession(t *testing.T) {
+	m := newCliMock()
+	h := newCliHandler(m)
+	req := cliApprove(t, h, cliLoopback)
+	short := &pb.CliTokenReq{Code: req.GetCode(), CodeVerifier: "short"}
+	if _, err := h.CliToken(mintCtx(), short); status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("a short verifier on a live code = %v", err)
+	}
+	got, err := h.CliToken(mintCtx(), req)
+	if err != nil {
+		t.Fatalf("the short verifier spent the live code: %v", err)
+	}
+	if _, err := h.CliToken(mintCtx(), short); status.Code(err) != codes.Unauthenticated {
+		t.Errorf("the replay = %v, want the opaque refusal", err)
+	}
+	if !slices.Equal(m.revoked, []string{sha256Hex(got.GetToken())}) {
+		t.Errorf("revoked %v, want the session the code minted", m.revoked)
+	}
+}

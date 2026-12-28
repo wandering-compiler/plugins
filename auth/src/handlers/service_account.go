@@ -91,15 +91,15 @@ var (
 // the operator may mint for, so a refused probe of another account writes no
 // account onto that account's history.
 func (h *AuthServiceHandler) IssueBotToken(ctx context.Context, req *pb.IssueBotTokenReq) (_ *pb.IssueBotTokenResp, err error) {
-	if err := h.refuseMachineAccounts(); err != nil {
-		return nil, err
-	}
 	callerID, err := callerUserID(ctx)
 	if err != nil {
 		return nil, Unauthenticated(err)
 	}
 	attempt := beginKeyedMint(ctx, pb.SignInMethod_SIGN_IN_METHOD_BOT_TOKEN)
 	defer func() { h.endSignIn(ctx, attempt, err) }()
+	if err := h.refuseMachineAccounts(); err != nil {
+		return nil, err
+	}
 	// A credential is minted only by a signed-in person, as CreateApiToken
 	// and CliAuthorize require: an API token — the bot's own, or an
 	// operator's on an API-realm role that may call this — must not mint

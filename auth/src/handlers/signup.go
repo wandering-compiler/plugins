@@ -62,17 +62,17 @@ var signUpConfirmation func(ctx context.Context, h *AuthServiceHandler, req *pb.
 // written in the registration's transaction. Under `sign_up_confirmation`
 // SignUp signs nobody in and records nothing — ConfirmSignUp does.
 func (h *AuthServiceHandler) SignUp(ctx context.Context, req *pb.SignUpReq) (_ *pb.SignUpResp, err error) {
-	// The realm's auth model first: a closed or federated one takes no
-	// registration, from a surface or from the project's own code.
-	if err := h.refuseRegistration(); err != nil {
-		return nil, err
-	}
 	var attempt *signInAttempt
 	if signUpConfirmation == nil {
 		attempt = beginSignIn(ctx, pb.SignInMethod_SIGN_IN_METHOD_SIGN_UP)
 		attempt.named(req.GetEmail())
 		attempt.publicComputer = req.GetPublicComputer()
 		defer func() { h.endSignIn(ctx, attempt, err) }()
+	}
+	// The realm's auth model first (the attempt above records it): a closed or federated one takes no
+	// registration, from a surface or from the project's own code.
+	if err := h.refuseRegistration(); err != nil {
+		return nil, err
 	}
 	// The erased-account domain first: it is refused whoever asks, so the
 	// answer says nothing about any account.

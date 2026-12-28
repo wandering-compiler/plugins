@@ -453,7 +453,8 @@ func (h *AuthServiceHandler) loadEnabledProvider(ctx context.Context, name strin
 // chooses among the configured origins, by an exact match; any other host
 // gets the base.
 func (h *AuthServiceHandler) oauthRedirectURI(ctx context.Context, provider string) (string, error) {
-	base := strings.TrimRight(h.OAuthRedirectBase, "/")
+	// Trimmed as the boot check reads it (checkOAuthConfig).
+	base := strings.TrimRight(strings.TrimSpace(h.OAuthRedirectBase), "/")
 	if base == "" {
 		return "", errOAuthRedirectBaseMissing
 	}

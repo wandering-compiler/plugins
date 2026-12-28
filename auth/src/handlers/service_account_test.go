@@ -420,7 +420,7 @@ func (m *botAdminMock) GetOrgMember(ctx context.Context, in *pb.GetOrgMemberReq,
 	if in.GetOrgId() == m.botsOrg {
 		return &pb.GetOrgMemberResp{UserId: in.GetUserId()}, nil
 	}
-	return &pb.GetOrgMemberResp{}, nil // not in this organization
+	return nil, status.Error(codes.NotFound, "AuthQuery.GetOrgMember: not found") // not in this organization
 }
 
 // `User` is not an org-scoped model — a person belongs to several — so the

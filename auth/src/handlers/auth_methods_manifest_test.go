@@ -22,15 +22,16 @@ var (
 	manifestListKey  = regexp.MustCompile(`^  (\w+):(.*)$`)
 	manifestListItem = regexp.MustCompile(`^    - (\w+)$`)
 	manifestComment  = regexp.MustCompile(`^\s*#`)
-	// orgSubject: the rpc names an organization, its accounts or the realm's
-	// catalogue of products and packages.
-	orgSubject = regexp.MustCompile(`Org|Bot|Product|ServiceAccount`)
+	// orgSubject: the rpc names an organization, its accounts and teams, or the
+	// realm's catalogue of roles, products and packages.
+	orgSubject = regexp.MustCompile(`Org|Bot|Team|Product|Role|ServiceAccount`)
 	readRPC    = regexp.MustCompile(`^(Get|List)`)
 )
 
 // ownOrgMethods change something about an organization and are still the
-// person's own: they act on an invitation addressed to the caller.
-var ownOrgMethods = []string{"AcceptOrgInvite", "AcceptMyOrgInvite"}
+// person's own: they act on an invitation addressed to the caller, or create
+// an organization, which `org_creation: self_serve` gives to every account.
+var ownOrgMethods = []string{"AcceptOrgInvite", "AcceptMyOrgInvite", "CreateOrganization"}
 
 // gatedThroughAHook reach the ACL gate through a function value another
 // feature's file sets (adminMachineAccounts), which the call graph below
@@ -110,7 +111,7 @@ func TestAuthMethods_EveryNameIsAnRPC(t *testing.T) {
 
 func TestAuthMethods_EveryOrganizationWriteIsOrgHeld(t *testing.T) {
 	held := manifestAuthMethods(t)["org_held"]
-	for _, n := range authServiceRPCs(t) {
+	for _, n := range slices.Concat(authServiceRPCs(t), protoRPCs(t, "mutations", "auth_mutation.proto")) {
 		if !orgSubject.MatchString(n) || readRPC.MatchString(n) || slices.Contains(ownOrgMethods, n) {
 			continue
 		}

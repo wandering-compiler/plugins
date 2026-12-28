@@ -88,8 +88,18 @@ func NewClient(cfg Config) (Client, error) {
 		azure.WithEndpoint(endpoint, apiVersion),
 		azure.WithAPIKey(key),
 		option.WithRequestTimeout(timeout),
+		option.WithHTTPClient(&http.Client{CheckRedirect: refuseRedirect}),
 	)
 	return &deadlineClient{svc: &svc, timeout: timeout}, nil
+}
+
+// refuseRedirect fails a request the provider answers with a redirect. Go
+// drops Authorization on the way to another host but not a custom header, so
+// the Api-Key and the prompt would go wherever the redirect points, past
+// checkEndpoint too. The transport stays the default one: a deployment may
+// reach its provider through a proxy.
+func refuseRedirect(*http.Request, []*http.Request) error {
+	return errors.New("agent: the provider answered with a redirect, which is not followed — set the endpoint to the final URL")
 }
 
 // checkEndpoint refuses an endpoint the API key cannot safely travel to: every

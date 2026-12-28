@@ -154,8 +154,10 @@ func (h *AuthServiceHandler) CliToken(ctx context.Context, req *pb.CliTokenReq) 
 	if err != nil {
 		return nil, err
 	}
+	// No verifier this short can match, so a live code is not spent on it; one
+	// already redeemed is a replay whatever comes with it.
 	if len(req.GetCodeVerifier()) < pkceMinVerifierLen {
-		return nil, Unauthenticated(errCliVerifierInvalid)
+		return nil, h.cliCodeRefused(ctx, req.GetCode(), errCliVerifierInvalid)
 	}
 	consumed, err := h.Mutation.ConsumeCliAuthCode(ctx, &pb.ConsumeCliAuthCodeReq{
 		CodeHash: sha256Hex(req.GetCode()),

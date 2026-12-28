@@ -225,9 +225,6 @@ func applyTokenSubset(p *authPrincipal, subset []int32, lock *acllock.Lock) {
 // sign-in: one row whatever the outcome, the success row in the transaction
 // that mints the token.
 func (h *AuthServiceHandler) CreateApiToken(ctx context.Context, req *pb.CreateApiTokenReq) (_ *pb.CreateApiTokenResp, err error) {
-	if err := h.refusePersonalToken(); err != nil {
-		return nil, err
-	}
 	userID, err := callerUserID(ctx)
 	if err != nil {
 		return nil, Unauthenticated(err)
@@ -239,6 +236,9 @@ func (h *AuthServiceHandler) CreateApiToken(ctx context.Context, req *pb.CreateA
 	attempt.userID, attempt.account = userID, &pb.User{Id: userID}
 	defer func() { h.endSignIn(ctx, attempt, err) }()
 
+	if err := h.refusePersonalToken(); err != nil {
+		return nil, err
+	}
 	if err := requireSessionCaller(ctx); err != nil {
 		return nil, err
 	}

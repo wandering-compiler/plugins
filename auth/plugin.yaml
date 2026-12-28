@@ -56,16 +56,72 @@ auth_methods:
     - RetireOrgProductRole
     - AssignOrgProductRole
     - RevokeOrgProductRole
-    # The storage tier's own (AuthMutation, AuthQuery), which a surface can bind too.
-    - CreateOrgInvite
+    # The storage tier's own (AuthQuery, AuthMutation), which a surface can bind too.
     - ListOrgInvitesByOrg
+    - CreateBotUser
+    - SetBotAllowedCidrs
+    - RecordBotTokenUse
+    - CreateRole
+    - UpdateRole
+    - ClaimRoleForOrg
+    - UpdateOrgRoleLabel
+    - DeleteRole
+    - SuspendOrganizations
+    - ResumeOrganizations
+    - AssignRoleToUser
+    - RevokeRoleFromUser
+    - AddPermissionToRole
+    - RemovePermissionFromRole
+    - AddOrgMembership
+    - UpdateOrganization
+    - DeleteOrganization
+    - SetOrgMembershipKind
+    - UpdateOrgMembership
+    - MarkOrgMembershipRemoved
+    - EraseOrgInviteAddress
+    - CreateOrgInvite
+    - BindOpenOrgInvite
+    - ConsumeOrgInviteByToken
+    - CloseExpiredOrgInvite
+    - CloseExpiredOrgInviteOfMailbox
+    - CloseOrgInvitesOfOrg
+    - CloseOrgInvite
     - CreateTeam
     - UpdateTeam
     - DeleteTeam
+    - InsertProductRoleDef
+    - UpdateProductRoleDef
+    - EndProductRoleDef
+    - AddTokenProductRole
+    - GrantProductRoleRow
+    - EndProductRoleGrantRow
+    - EndUserProductRoleGrantsInOrg
+    - EndProductRoleGrantsOfOrg
+    - AllowOrgProductRow
+    - EndOrgProductAllowanceRow
+    - InsertProductPlanRow
+    - EndProductPlanRow
+    - AddProductPlanLineRow
+    - EndProductPlanLineRow
+    - AssignOrgProductPlanRow
+    - EndOrgProductPlanAssignmentRow
+    - EnableOrgPackage
+    - EndOrgPackage
+    - BindOrgHostRow
+    - EndOrgHostRow
+    - SetOrgTwoFactorPolicyRow
+    - EndOrgTwoFactorPolicyRow
+    - SetOrgEmailProofPolicyRow
+    - EndOrgEmailProofPolicyRow
+    - SetOrgSignUpPolicyRow
+    - PinOrgSignUpPolicySnapshotRow
+    - EndOrgSignUpPolicyRow
     - AddTeamMember
     - RemoveTeamMember
     - GrantTeamRole
     - RevokeTeamRole
+    - EndUserTeamMemberships
+    - EndTeamsOfOrg
     - InviteToOrgAdmin
     - RevokeOrgInvites
     - AddOrgMemberAdmin
@@ -73,6 +129,8 @@ auth_methods:
     - UpdateOrgMembershipKind
     - CreateServiceAccount
     - IssueServiceAccountToken
+    - AssignRealmRole
+    - RevokeRealmRole
     - DefineProductRole
     - RetireProductRole
     - RetireProductRoles
@@ -109,6 +167,8 @@ auth_methods:
     - UpdateOrgMembershipKind
     - CreateServiceAccount
     - IssueServiceAccountToken
+    - AssignRealmRole
+    - RevokeRealmRole
     - DefineProductRole
     - RetireProductRole
     - RetireProductRoles
