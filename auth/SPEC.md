@@ -641,7 +641,7 @@ The outcome is what the path set explicitly (an unknown address, a parked second
 - REST (`/auth/oauth`): `GET /{provider}/authorize` (**public**, browser 302 to the provider), `GET /{provider}/callback` (**public, failed_only**, browser 302 to the site-relative `redirect_after` with a single-use login code in the fragment) and `POST /exchange` (**public, failed_only**: code + verifier → session).
 - Storage RPCs: `GetProviderByName`, `GetOAuthIdentity`; `CreateOAuthIdentity`, `UpsertOAuthProvider`, `MoveOAuthProviderSecret`, `ClearOAuthProviderLegacySecret`, `CreateOAuthLoginCode`, `ConsumeOAuthLoginCode`.
 - Sandbox: a deterministic fake OIDC provider (`sandboxes/fakeidp`).
-- Events: none of its own; account creation emits the base `UserCreated`. Env knobs: `oauth_redirect_base` (required with the feature), `oauth_callback_origins`, `oauth_provider_allow`.
+- Events: none of its own; account creation emits the base `UserCreated`. Env knobs: `oauth_redirect_base` (required with the feature), `oauth_callback_origins`, `oauth_provider_allow`, `oauth_redirect_rest_prefix` (false: no REST prefix in `redirect_uri`, for a callback the project's app serves).
 
 **Requires:** `email_verification`, needed so the local account's verification can be checked before linking. **Conflicts:** none. **Combined files:** none.
 

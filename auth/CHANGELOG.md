@@ -1,5 +1,39 @@
 # auth — changelog
 
+## 0.3.2
+
+### Keep the 0.2 OAuth callback: `oauth_redirect_rest_prefix`
+
+From 0.3 the `redirect_uri` a sign-in through an identity provider sends
+carries the REST surface's prefix the gateway serves (`/api/v1`), so it changed
+on the move from 0.2: every provider refused the new URL until it was
+registered, and a callback served by the project's own app (a route that
+completes the sign-in with `OAuthComplete`) was no longer the one the browser
+came back to. `oauth_redirect_rest_prefix=false` sends the 0.2 URL,
+`<base>/auth/oauth/<provider>/callback`. The default keeps the prefix; either
+way, register exactly the URL the plugin sends with every provider.
+
+### Requires the SDK from v0.3.3 again
+
+0.3.1 required SDK v0.3.5, a release that changed only the TypeScript SDK, so
+a project still pinned to v0.3.4 was refused this plugin ("sdk/go pin predates
+this client"). The plugin requires v0.3.3, the oldest SDK whose Go module is
+the one it is built against.
+
+## 0.3.1
+
+### A device signed in through your own facade keeps its address
+
+A sign-in, sign-up confirmation, MFA verification or code redemption that your
+project's own handler makes on the visitor's behalf (a facade over `SignIn`,
+`ConfirmSignUp`, `VerifyMfa` or `CliToken`) registered the device without an IP:
+the visitor's `X-Forwarded-For` never reaches a call one hop behind the gateway.
+The device's IP (and the sign-in history's) is now the address the gateway
+resolved behind its trusted proxies (`x-w17-client-addr`), which an SDK from
+v0.3.2 writes on every backend call and relays with the principal; the first
+`X-Forwarded-For` hop stays the fallback for an older gateway. Nothing about a
+device's identity rests on the address.
+
 ## 0.3.0
 
 ### The release of the 0.3 line
