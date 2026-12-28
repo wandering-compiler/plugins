@@ -28,9 +28,115 @@ channels:
 #   lock_gated — org-held methods this plugin refuses unless the ACL lock
 #                gates them, so publishing one needs no ACL of the surface's;
 #   sign_up    — registration: a closed or federated realm publishes none.
+# handlers/auth_methods_manifest_test.go holds the lists to the service and to
+# the gates the handlers have.
 auth_methods:
-  org_held: [InviteToOrg, InviteToOrgAdmin, CreateOrgInvite, RevokeOrgInvite, ListOrgInvites, ListOrgInvitesByOrg, UpdateOrgMembershipRole, UpdateOrgMembershipKind, RemoveOrgMembership, CreateBot, IssueBotToken, RevokeBotToken, ListBots, AssignBotRole, RemoveBotRole, CreateOrgRole, UpdateOrgRole, DeleteOrgRole, AddTeamMember, RemoveTeamMember, CreateTeam, DeleteTeam, AddOrgPackage, RemoveOrgPackage, DefineProductRole, RetireProductRole, CreateProductPlan, DeleteProductPlan, AddProductPlanLine, RemoveProductPlanLine, SetOrgProductPlan, DisallowOrgProduct, SetOrgEmailProofPolicy, SetMyOrgTwoFactorPolicy, SetOrgTwoFactorPolicy, BindOrgHost, UnbindOrgHost, SetOrgSignUpPolicy]
-  lock_gated: [SetOrgEmailProofPolicy, SetMyOrgTwoFactorPolicy, SetOrgTwoFactorPolicy, BindOrgHost, UnbindOrgHost, SetOrgSignUpPolicy, UpdateOrgMembershipKind]
+  org_held:
+    - InviteToOrg
+    - RevokeOrgInvite
+    - ListOrgInvites
+    - UpdateOrgMembershipRole
+    - RemoveOrgMembership
+    - RemoveOrganization
+    - CreateBot
+    - IssueBotToken
+    - ListBots
+    - SetBotAllowlist
+    - SetBotRoles
+    - CreateOrgRole
+    - UpdateOrgRole
+    - DeleteOrgRole
+    - CreateOrgTeam
+    - UpdateOrgTeam
+    - DeleteOrgTeam
+    - AddOrgTeamMember
+    - RemoveOrgTeamMember
+    - SetOrgTeamRoles
+    - DefineOrgProductRole
+    - RetireOrgProductRole
+    - AssignOrgProductRole
+    - RevokeOrgProductRole
+    # The storage tier's own (AuthMutation, AuthQuery), which a surface can bind too.
+    - CreateOrgInvite
+    - ListOrgInvitesByOrg
+    - CreateTeam
+    - UpdateTeam
+    - DeleteTeam
+    - AddTeamMember
+    - RemoveTeamMember
+    - GrantTeamRole
+    - RevokeTeamRole
+    - InviteToOrgAdmin
+    - RevokeOrgInvites
+    - AddOrgMemberAdmin
+    - CreateOrganizationAdmin
+    - UpdateOrgMembershipKind
+    - CreateServiceAccount
+    - IssueServiceAccountToken
+    - DefineProductRole
+    - RetireProductRole
+    - RetireProductRoles
+    - AssignProductRole
+    - RevokeProductRole
+    - RevokeProductRoles
+    - AllowOrgProduct
+    - DisallowOrgProduct
+    - DisallowOrgProducts
+    - SetOrgProductPlan
+    - CreateProductPlan
+    - DeleteProductPlan
+    - AddProductPlanLine
+    - RemoveProductPlanLine
+    - AddOrgPackage
+    - RemoveOrgPackage
+    - BindOrgHost
+    - UnbindOrgHost
+    - SetOrgTwoFactorPolicy
+    - ClearOrgTwoFactorPolicy
+    - SetMyOrgTwoFactorPolicy
+    - ClearMyOrgTwoFactorPolicy
+    - SetOrgEmailProof
+    - ClearOrgEmailProof
+    - SetMyOrgEmailProof
+    - ClearMyOrgEmailProof
+    - SetOrgSignUpPolicy
+    - ClearOrgSignUpPolicy
+  lock_gated:
+    - InviteToOrgAdmin
+    - RevokeOrgInvites
+    - AddOrgMemberAdmin
+    - CreateOrganizationAdmin
+    - UpdateOrgMembershipKind
+    - CreateServiceAccount
+    - IssueServiceAccountToken
+    - DefineProductRole
+    - RetireProductRole
+    - RetireProductRoles
+    - AssignProductRole
+    - RevokeProductRole
+    - RevokeProductRoles
+    - AllowOrgProduct
+    - DisallowOrgProduct
+    - DisallowOrgProducts
+    - SetOrgProductPlan
+    - CreateProductPlan
+    - DeleteProductPlan
+    - AddProductPlanLine
+    - RemoveProductPlanLine
+    - AddOrgPackage
+    - RemoveOrgPackage
+    - BindOrgHost
+    - UnbindOrgHost
+    - SetOrgTwoFactorPolicy
+    - ClearOrgTwoFactorPolicy
+    - SetMyOrgTwoFactorPolicy
+    - ClearMyOrgTwoFactorPolicy
+    - SetOrgEmailProof
+    - ClearOrgEmailProof
+    - SetMyOrgEmailProof
+    - ClearMyOrgEmailProof
+    - SetOrgSignUpPolicy
+    - ClearOrgSignUpPolicy
   sign_up: [SignUp, ConfirmSignUp]
 
 # Plugin-author env-var contract. Each entry becomes one
