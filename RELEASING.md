@@ -43,6 +43,9 @@ fragments, nothing else.
    `tools/release-pr.sh` picks the version: the manifest's when no tag carries
    it yet, otherwise the next rc after an rc and the next patch after a
    release. `VERSION=0.2.0-rc.1 make release-pr PLUGIN=auth` names it instead.
+   `PLUGIN="auth@0.4.0-rc.2 grant@0.4.0-rc.1"` names one for each plugin (the
+   platform's `make release-all` does): a line's first candidate and its first
+   release go out for a plugin that did not change too.
    Every plugin is on the platform's version line: one minor line works
    together (0.1.x), a fix is its next patch, and a feature or a break goes out
    as release candidates of the next minor (`0.2.0-rc.N`), released as `0.2.0`

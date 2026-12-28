@@ -48,8 +48,12 @@ func TestCliToken_InheritsTheApprovingSessionsEarlierExpiry(t *testing.T) {
 	m.session("sess-1", "u1", &approving)
 	h := newCliExpiryHandler(m)
 
-	if _, err := cliLogin(t, h, "u1", "sess-1"); err != nil {
+	resp, err := cliLogin(t, h, "u1", "sess-1")
+	if err != nil {
 		t.Fatalf("CliToken: %v", err)
+	}
+	if got := resp.GetExpiresAt(); got == nil || !got.AsTime().Equal(approving) {
+		t.Fatalf("CliToken answers expires_at %v, want the minted session's %v", got.AsTime(), approving)
 	}
 	if m.issuedExpiry == nil || !m.issuedExpiry.AsTime().Equal(approving) {
 		t.Fatalf("CLI session expires at %v, want the approving session's %v — a fresh lifetime lets a session renew itself",

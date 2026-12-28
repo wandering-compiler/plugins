@@ -21,7 +21,7 @@ func init() {
 		isMember: isOrgMember,
 		isMemberOf: func(ctx context.Context, h *AuthServiceHandler, userID, orgID string) (bool, error) {
 			resp, err := h.Query.GetOrgMember(ctx, &pb.GetOrgMemberReq{UserId: userID, OrgId: orgID})
-			if err != nil {
+			if notFoundOK(err) != nil {
 				return false, err
 			}
 			return resp.GetUserId() != "", nil
@@ -89,7 +89,9 @@ func isOrgMember(ctx context.Context, h *AuthServiceHandler, userID string) (boo
 		return false, refuseAs(ctx, codes.FailedPrecondition, errSelectOrgForToken, CodeOrganizationRequired, "", MsgSelectOrgForToken, nil)
 	}
 	resp, err := h.Query.GetOrgMember(ctx, &pb.GetOrgMemberReq{UserId: userID, OrgId: orgID})
-	if err != nil {
+	// The query answers "no such member" with NotFound. Passed up, its text
+	// would tell another organization's account from the caller's own.
+	if notFoundOK(err) != nil {
 		return false, err
 	}
 	return resp.GetUserId() != "", nil

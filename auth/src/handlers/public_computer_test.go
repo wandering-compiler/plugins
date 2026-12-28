@@ -225,14 +225,14 @@ func TestPublicSessionTTL(t *testing.T) {
 	if !within(h.sessionExpiry(true), time.Hour) {
 		t.Errorf("the public default outlived a one-hour session lifetime: %v", time.Until(h.sessionExpiry(true).AsTime()))
 	}
-	if err := ValidateConfig(&AuthServiceHandler{SessionTokenTTLSeconds: 3600, PublicSessionTTLSeconds: 7200, DeliveryRecipient: testRecipient}); err == nil ||
+	if err := ValidateConfig(&AuthServiceHandler{SessionTokenTTLSeconds: 3600, PublicSessionTTLSeconds: 7200, DeliveryRecipient: testRecipient, OAuthRedirectBase: testRedirectBase}); err == nil ||
 		!strings.Contains(err.Error(), "public_session_ttl_seconds=7200") {
 		t.Errorf("a public lifetime longer than the session's was accepted: %v", err)
 	}
-	if err := ValidateConfig(&AuthServiceHandler{PublicSessionTTLSeconds: 28800, DeliveryRecipient: testRecipient}); err != nil {
+	if err := ValidateConfig(&AuthServiceHandler{PublicSessionTTLSeconds: 28800, DeliveryRecipient: testRecipient, OAuthRedirectBase: testRedirectBase}); err != nil {
 		t.Errorf("the defaults were refused: %v", err)
 	}
-	if err := ValidateConfig(&AuthServiceHandler{SessionTokenTTLSeconds: 3600, PublicSessionTTLSeconds: 3600, DeliveryRecipient: testRecipient}); err != nil {
+	if err := ValidateConfig(&AuthServiceHandler{SessionTokenTTLSeconds: 3600, PublicSessionTTLSeconds: 3600, DeliveryRecipient: testRecipient, OAuthRedirectBase: testRedirectBase}); err != nil {
 		t.Errorf("an equal lifetime was refused: %v", err)
 	}
 }
@@ -256,7 +256,7 @@ func TestPublicSessionTTL_TheManifestDefaultBootsWithShortSessions(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &AuthServiceHandler{SessionTokenTTLSeconds: 3600, PublicSessionTTLSeconds: def, DeliveryRecipient: testRecipient}
+	h := &AuthServiceHandler{SessionTokenTTLSeconds: 3600, PublicSessionTTLSeconds: def, DeliveryRecipient: testRecipient, OAuthRedirectBase: testRedirectBase}
 	if err := ValidateConfig(h); err != nil {
 		t.Fatalf("the manifest default %d fails the boot of a deployment with one-hour sessions: %v", def, err)
 	}
@@ -356,10 +356,13 @@ func TestPublicComputerAndApproverStatements(t *testing.T) {
 		{"IssueToken", m["IssueToken"], `approved_by_device_id = :approved_by_device_id `},
 		{"CreateMfaChallenge", m["CreateMfaChallenge"], `public_computer = :public_computer `},
 		{"RecordSignInEvent", m["RecordSignInEvent"], `public_computer = :public_computer `},
-		{"CreateCliAuthCode", m["CreateCliAuthCode"], `approved_by_device_id = :approved_by_device_id `},
-		{"ConsumeCliAuthCode", m["ConsumeCliAuthCode"], `session_expires_at, approved_by_device_id`},
+		{"CreateCliAuthCode", m["CreateCliAuthCode"], `approved_by_device_id = :approved_by_device_id, public_computer = :public_computer `},
+		{"ConsumeCliAuthCode", m["ConsumeCliAuthCode"], `RETURNING id, user_id, code_challenge, redirect_uri, client_id, session_expires_at, approved_by_device_id, public_computer`},
+		{"LinkCliSession", m["LinkCliSession"], `WHERE id = :id AND session_token_hash IS NULL AND replayed_at IS NULL`},
+		{"MarkCliCodeReplayed", m["MarkCliCodeReplayed"], `WHERE code_hash = :code_hash AND consumed_at IS NOT NULL`},
 		{"GetMfaChallenge", q["GetMfaChallenge"], `c.public_computer AS challenge.public_computer`},
 		{"GetLiveSessionExpiry", q["GetLiveSessionExpiry"], `t.device_id AS device_id`},
+		{"GetLiveSessionExpiry", q["GetLiveSessionExpiry"], `t.public_computer AS public_computer`},
 		{"GetCliApproverRevocation", q["GetCliApproverRevocation"], `SELECT d.id AS device_id, d.revoked_at AS revoked_at FROM @module.Device d WHERE d.id = :device_id`},
 		{"GetSignInEvent", q["GetSignInEvent"], `e.public_computer AS public_computer`},
 		{"ListUserSignInEvents", q["ListUserSignInEvents"], `e.public_computer AS public_computer`},

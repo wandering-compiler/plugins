@@ -236,6 +236,9 @@ func (h *AuthServiceHandler) CreateApiToken(ctx context.Context, req *pb.CreateA
 	attempt.userID, attempt.account = userID, &pb.User{Id: userID}
 	defer func() { h.endSignIn(ctx, attempt, err) }()
 
+	if err := h.refusePersonalToken(); err != nil {
+		return nil, err
+	}
 	if err := requireSessionCaller(ctx); err != nil {
 		return nil, err
 	}

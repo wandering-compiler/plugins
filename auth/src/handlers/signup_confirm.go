@@ -262,6 +262,11 @@ func (h *AuthServiceHandler) ConfirmSignUp(ctx context.Context, req *pb.ConfirmS
 	attempt := beginSignIn(ctx, pb.SignInMethod_SIGN_IN_METHOD_SIGN_UP_CONFIRM)
 	attempt.publicComputer = req.GetPublicComputer()
 	defer func() { h.endSignIn(ctx, attempt, err) }()
+	// A registration parked before the realm's model closed it is not
+	// completed either.
+	if err := h.refuseRegistration(); err != nil {
+		return nil, err
+	}
 
 	// The device key before the attempt is counted: a client that cannot
 	// sign must not spend one of the five guesses on a session it could

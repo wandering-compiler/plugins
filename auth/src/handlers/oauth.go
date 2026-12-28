@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -20,6 +21,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pb "github.com/wandering-compiler/plugins/auth/gen/pb"
+	"github.com/wandering-compiler/sdk/go/lib/egress"
 	"github.com/wandering-compiler/sdk/go/lib/reqmeta"
 	distxpb "github.com/wandering-compiler/sdk/go/pb/common/distx"
 	"github.com/wandering-compiler/sdk/go/service/tx/distx"
@@ -57,7 +59,30 @@ func eraseOAuthData(ctx context.Context, h *AuthServiceHandler, userID, _, _ str
 // oauthHTTPClient performs the outbound token-exchange + userinfo calls.
 // A package var (not a handler field) so tests can point it at a fake IdP
 // without threading config; the per-provider URLs come from the row.
-var oauthHTTPClient = &http.Client{Timeout: 15 * time.Second}
+//
+// The URLs come from a row an administrator edits (or the project's code
+// upserts), so they are data, not the deployment's configuration: the
+// client is the SDK's egress guard (egress.GuardedHTTPClient), which
+// refuses a dial to a loopback, private, link-local or metadata address —
+// checked on the address actually dialled, after resolution, so DNS
+// rebinding does not get past it — follows no redirect and takes no proxy
+// from the environment. Without it, whoever may edit a provider row could
+// point the token exchange at http://169.254.169.254/ or an internal
+// service, and the plugin would POST the client secret and the code there.
+// A provider on an internal network (a Keycloak beside the app) is allowed
+// by name of its address class: oauth_provider_allow (checkOAuthConfig).
+var oauthHTTPClient = mustGuardedClient()
+
+// oauthHTTPTimeout bounds one call to a provider.
+const oauthHTTPTimeout = 15 * time.Second
+
+func mustGuardedClient() *http.Client {
+	c, err := egress.GuardedHTTPClient(oauthHTTPTimeout)
+	if err != nil {
+		panic(err) // no classes given: cannot fail
+	}
+	return c
+}
 
 const (
 	defaultSubjectPath = "sub"
@@ -136,9 +161,13 @@ func (h *AuthServiceHandler) OAuthAuthorizeURL(ctx context.Context, req *pb.OAut
 	if err != nil {
 		return nil, oauthRefusal(err)
 	}
+	redirectURI, err := h.oauthRedirectURI(ctx, p.GetName())
+	if err != nil {
+		return nil, oauthRefusal(err)
+	}
 	q := url.Values{}
 	q.Set("client_id", p.GetClientId())
-	q.Set("redirect_uri", h.oauthRedirectURI(ctx, p.GetName()))
+	q.Set("redirect_uri", redirectURI)
 	q.Set("response_type", "code")
 	if s := p.GetScopes(); s != "" {
 		q.Set("scope", s)
@@ -401,25 +430,122 @@ func (h *AuthServiceHandler) loadEnabledProvider(ctx context.Context, name strin
 	return p, nil
 }
 
-// oauthRedirectURI builds the callback URL the IdP returns to. Uses the
-// configured public base when set, else derives scheme+host from the
-// forwarded request metadata (best-effort), then the REST surface's prefix
-// the gateway serves the callback under (x-w17-rest-prefix, e.g. /api/v1),
-// so the URL is the route the gateway actually has. A base that already
-// ends with that prefix (written that way for a gateway that does not send
-// it) does not get it twice. Must be identical at authorize + callback time
-// (the IdP matches it).
-func (h *AuthServiceHandler) oauthRedirectURI(ctx context.Context, provider string) string {
-	base := strings.TrimRight(h.OAuthRedirectBase, "/")
+// oauthRedirectURI builds the callback URL the IdP returns to: the
+// configured public base (oauth_redirect_base), then the REST surface's
+// prefix the gateway serves the callback under (x-w17-rest-prefix, e.g.
+// /api/v1), so the URL is the route the gateway actually has. A base that
+// already ends with that prefix (written that way for a gateway that does
+// not send it) does not get it twice. Must be identical at authorize +
+// callback time (the IdP matches it).
+//
+// The origin comes from configuration only, never from the request: a
+// redirect_uri built from the Host (or X-Forwarded-Host) the request
+// claims is a callback on a host an attacker named, and the only thing
+// standing between that and a stolen code was each provider's exact match
+// against its registered URIs — a match some providers loosen (a prefix, a
+// wildcard subdomain, a localhost exception). The boot refuses an oauth
+// activation without a base (checkOAuthConfig); an empty one here is the
+// same misconfiguration, refused rather than answered with a relative URL.
+//
+// A deployment serving its organizations on hosts of their own names those
+// origins in oauth_callback_origins: a sign-in started on one of them comes
+// back to it (the page's PKCE verifier lives there). The request's host only
+// chooses among the configured origins, by an exact match; any other host
+// gets the base.
+func (h *AuthServiceHandler) oauthRedirectURI(ctx context.Context, provider string) (string, error) {
+	// Trimmed as the boot check reads it (checkOAuthConfig).
+	base := strings.TrimRight(strings.TrimSpace(h.OAuthRedirectBase), "/")
 	if base == "" {
-		if host := hostFromMeta(ctx); host != "" {
-			base = "https://" + host
+		return "", errOAuthRedirectBaseMissing
+	}
+	if h.OAuthCallbackOrigins != "" {
+		origins, err := parseOAuthCallbackOrigins(h.OAuthCallbackOrigins)
+		if err != nil {
+			return "", err // the boot refuses it too
+		}
+		if o, ok := origins[hostFromMeta(ctx)]; ok {
+			base = o
 		}
 	}
-	if prefix := restPrefixFromMeta(ctx); prefix != "" && !strings.HasSuffix(base, prefix) {
+	// oauth_redirect_rest_prefix=false: no prefix — the callback is a route of
+	// the project's own app, which completes the sign-in with OAuthComplete,
+	// as on 0.2.
+	if prefix := restPrefixFromMeta(ctx); prefix != "" && !h.OAuthRedirectWithoutPrefix && !strings.HasSuffix(base, prefix) {
 		base += prefix
 	}
-	return base + "/auth/oauth/" + provider + "/callback"
+	return base + "/auth/oauth/" + provider + "/callback", nil
+}
+
+// errOAuthRedirectBaseMissing: oauth_redirect_base is unset, so there is no
+// origin to build the callback URL on.
+var errOAuthRedirectBaseMissing = errors.New("oauth_redirect_base is not set: the OAuth callback URL is built from configuration only, never from the request's host")
+
+// checkOAuthConfig refuses the boot of an oauth activation without
+// oauth_redirect_base (the callback URL's origin — see oauthRedirectURI), or
+// with one that is not an absolute http(s) URL with a host and nothing after
+// its path; and builds the provider client from oauth_provider_allow.
+func checkOAuthConfig(h *AuthServiceHandler) error {
+	base := strings.TrimSpace(h.OAuthRedirectBase)
+	if base == "" {
+		return errors.New("auth plugin: oauth_redirect_base is required with the oauth feature: the callback URL the provider " +
+			"returns to is built from it, never from the request's host (a Host header names whatever the caller likes). " +
+			"Set it to the public origin the gateway is reachable at, e.g. https://app.example.com (a development stack: " +
+			"http://localhost:<port>), and register <base>[/api/v1]/auth/oauth/<provider>/callback with each provider")
+	}
+	if _, err := parseCallbackOrigin("oauth_redirect_base", base); err != nil {
+		return err
+	}
+	if _, err := parseOAuthCallbackOrigins(h.OAuthCallbackOrigins); err != nil {
+		return err
+	}
+	if strings.TrimSpace(h.OAuthProviderAllow) != "" {
+		c, err := egress.GuardedHTTPClient(oauthHTTPTimeout, strings.FieldsFunc(h.OAuthProviderAllow, func(r rune) bool { return r == ',' || r == ' ' })...)
+		if err != nil {
+			return fmt.Errorf("auth plugin: oauth_provider_allow: %w", err)
+		}
+		oauthHTTPClient = c
+	}
+	return nil
+}
+
+// parseCallbackOrigin reads one origin of setting: an absolute http(s) URL
+// with a host and nothing after its path.
+func parseCallbackOrigin(setting, raw string) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return nil, fmt.Errorf("auth plugin: %s %q is not an absolute http(s) origin (scheme://host[:port][/path], no credentials, query or fragment)", setting, raw)
+	}
+	return u, nil
+}
+
+// parseOAuthCallbackOrigins reads oauth_callback_origins, comma- or
+// space-separated, by the host[:port] a browser sends for each: the scheme's
+// default port is not sent, so it is dropped. Two origins of one host are
+// refused: the request could not choose between them.
+func parseOAuthCallbackOrigins(raw string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, v := range strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == ' ' }) {
+		u, err := parseCallbackOrigin("oauth_callback_origins", v)
+		if err != nil {
+			return nil, err
+		}
+		host := strings.ToLower(u.Host)
+		if p := u.Port(); p == "" || u.Scheme == "https" && p == "443" || u.Scheme == "http" && p == "80" {
+			host = strings.TrimSuffix(host, ":"+p)
+		}
+		if !validHost(host) {
+			return nil, fmt.Errorf("auth plugin: oauth_callback_origins %q: a host is named exactly, without a wildcard", v)
+		}
+		if out[host] != "" {
+			return nil, fmt.Errorf("auth plugin: oauth_callback_origins names the host %q twice", host)
+		}
+		out[host] = strings.TrimRight(v, "/")
+	}
+	return out, nil
+}
+
+func init() {
+	configChecks = append(configChecks, checkOAuthConfig)
 }
 
 // restPrefixFromMeta is the URL prefix of the REST surface the request came
@@ -465,11 +591,15 @@ func (h *AuthServiceHandler) exchangeCode(ctx context.Context, p *pb.OAuthProvid
 	if err != nil {
 		return nil, err
 	}
+	redirectURI, err := h.oauthRedirectURI(ctx, p.GetName())
+	if err != nil {
+		return nil, err
+	}
 	form := url.Values{}
 	form.Set("grant_type", "authorization_code")
 	form.Set("code", code)
 	form.Set("code_verifier", verifier)
-	form.Set("redirect_uri", h.oauthRedirectURI(ctx, p.GetName()))
+	form.Set("redirect_uri", redirectURI)
 	form.Set("client_id", p.GetClientId())
 	form.Set("client_secret", secret)
 
@@ -727,6 +857,11 @@ func (h *AuthServiceHandler) findOAuthAccount(ctx context.Context, providerID, s
 func (h *AuthServiceHandler) createOAuthAccount(ctx context.Context, providerID, subject, email string, emailVerified bool, inviteToken, bodyHost string) (string, error) {
 	if h.OAuthLinkOnly {
 		return "", errOAuthNoAccount
+	}
+	// A closed or federated realm creates no account through a provider
+	// either, whatever oauth_create_accounts says.
+	if err := h.refuseRegistration(); err != nil {
+		return "", err
 	}
 	email = normalizeEmail(email)
 	// A provider may assert any address, the erased-account domain included.

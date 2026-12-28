@@ -46,6 +46,10 @@ func (m *clientAuthMock) ConsumeCliAuthCode(ctx context.Context, in *pb.ConsumeC
 	}, nil
 }
 
+func (m *clientAuthMock) LinkCliSession(context.Context, *pb.LinkCliSessionReq, ...grpc.CallOption) (*pb.LinkCliSessionResp, error) {
+	return &pb.LinkCliSessionResp{Id: "cac-1"}, nil
+}
+
 func (m *clientAuthMock) GetAuthClientSecret(ctx context.Context, in *pb.GetAuthClientSecretReq, _ ...grpc.CallOption) (*pb.GetAuthClientSecretResp, error) {
 	m.askedClientID = in.GetClientId()
 	if m.lookupErr != nil {

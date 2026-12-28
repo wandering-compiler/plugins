@@ -1,12 +1,16 @@
 syntax = "proto3";
 
 // Grant plugin — storage writes. Nothing is deleted: a decision changes an
-// envelope's status, unbinding a host ends its row.
+// envelope's status through a transition of Envelope.status's state machine
+// (types/models.proto), which the generated storage handler enforces — the
+// source state, the caller, the decider stamp — so no statement here guards
+// the status by hand.
 
 package w17.contrib.grant;
 
 import "google/protobuf/timestamp.proto";
 import "@self/types/models.proto";
+import "w17/contract.proto";
 import "w17/contrib.proto";
 import "w17/db.proto";
 import "w17/field.proto";
@@ -32,9 +36,12 @@ message InsertEnvelopeResp {
   string id = 1;
 }
 
+// The decider is not a request field: storage writes the caller's user id
+// into decided_by (the transition's actor stamp).
 message ApproveEnvelopeRowReq {
-  string id         = 1 [(w17.field) = { type: UUID }];
-  string decided_by = 2 [(w17.field) = { type: UUID, null: true }];
+  string id = 1 [(w17.field) = { type: UUID }];
+  reserved 2;
+  reserved "decided_by";
 }
 // DecidedEnvelope — the version a decision just wrote, as it stands after
 // it: what the backoffice decided is answered back whole, not re-listed.
@@ -60,13 +67,18 @@ message DecidedEnvelope {
 
 message RejectEnvelopeRowReq {
   string id            = 1 [(w17.field) = { type: UUID }];
-  string decided_by    = 2 [(w17.field) = { type: UUID, null: true }];
+  reserved 2;
+  reserved "decided_by";
   string decision_note = 3 [(w17.field) = { type: TEXT, max_len: 2000, blank: true }];
 }
 
 service GrantMutation {
-  // InsertEnvelope — a new proposed version.
+  // InsertEnvelope — a new proposed version. The state it writes must be an
+  // initial one of the machine (STATE_NOT_INITIAL otherwise); a proposal is
+  // always a signed-in member's (proposed_by), so a call without a verified
+  // user is refused.
   rpc InsertEnvelope(InsertEnvelopeReq) returns (InsertEnvelopeResp) {
+    option (w17.contract) = { context: { require_identity: true } };
     option (w17.db.method) = {
       ops: {
         name: "main"
@@ -94,39 +106,48 @@ service GrantMutation {
   // ApproveEnvelopeRow — the proposed version becomes the organization's
   // one approved envelope; the previous approved one is superseded in the
   // same transaction.
+  //
+  // "target" locks the envelope and reads its organization (an id that names
+  // no envelope is NOT_FOUND, as any missing row). "previous" supersedes the
+  // organization's approved version BEFORE "main" approves, because the
+  // unique (org_id, approved_slot) index would refuse a second approved row.
+  // "main" is the guarded approve: an envelope that is not `proposed` is
+  // TRANSITION_NOT_ALLOWED, and the whole method rolls back — including a
+  // supersede "previous" already wrote. Two approvals of one organization
+  // racing each other still meet the index (the loser is APPROVED_CONCURRENTLY
+  // in the business handler).
   rpc ApproveEnvelopeRow(ApproveEnvelopeRowReq) returns (DecidedEnvelope) {
+    option (w17.contract) = { transitions: ["Envelope.approve", "Envelope.supersede"] };
     option (w17.db.method) = {
       ops: {
-        name: "pending"
-        dql:  "UPDATE @module.Envelope SET id = id WHERE id = :id AND status = 'proposed' RETURNING org_id AS org_id"
-        on_empty: {
-          code:       ON_EMPTY_NOT_FOUND
-          error_code: "ENVELOPE_NOT_PENDING"
-          message:    "That envelope is not waiting for a decision."
-        }
+        name: "target"
+        dql:  "UPDATE @module.Envelope SET id = id WHERE id = :id RETURNING org_id AS org_id"
       }
       ops: {
         name: "previous"
-        dql:  "UPDATE @module.Envelope SET status = 'superseded', approved_slot = NULL WHERE org_id = :pending.org_id AND status = 'approved'"
+        dql:  "UPDATE @module.Envelope SET status = 'superseded', approved_slot = NULL WHERE org_id = :target.org_id AND status = 'approved'"
       }
       ops: {
         name: "main"
         dql:
-          "UPDATE @module.Envelope SET status = 'approved', approved_slot = 'approved', decided_by = :decided_by, decided_at = NOW() "
+          "UPDATE @module.Envelope SET status = 'approved', approved_slot = 'approved', decided_at = NOW() "
           "WHERE id = :id "
           "RETURNING id AS id, org_id AS org_id, status AS status, display_name AS display_name, logo_light_url AS logo_light_url, logo_dark_url AS logo_dark_url, verified_host AS verified_host, website_url AS website_url, support_url AS support_url, privacy_url AS privacy_url, terms_url AS terms_url, accent_color AS accent_color, default_language AS default_language, operated_by AS operated_by, proposed_at AS proposed_at, decided_at AS decided_at, decision_note AS decision_note"
       }
     };
   }
 
-  // RejectEnvelopeRow — the proposed version is refused, with a note.
+  // RejectEnvelopeRow — the proposed version is refused, with a note. An
+  // envelope that is not `proposed` is TRANSITION_NOT_ALLOWED; an id that
+  // names none is NOT_FOUND.
   rpc RejectEnvelopeRow(RejectEnvelopeRowReq) returns (DecidedEnvelope) {
+    option (w17.contract) = { transitions: ["Envelope.reject"] };
     option (w17.db.method) = {
       ops: {
         name: "main"
         dql:
-          "UPDATE @module.Envelope SET status = 'rejected', decided_by = :decided_by, decided_at = NOW(), decision_note = :decision_note "
-          "WHERE id = :id AND status = 'proposed' "
+          "UPDATE @module.Envelope SET status = 'rejected', decided_at = NOW(), decision_note = :decision_note "
+          "WHERE id = :id "
           "RETURNING id AS id, org_id AS org_id, status AS status, display_name AS display_name, logo_light_url AS logo_light_url, logo_dark_url AS logo_dark_url, verified_host AS verified_host, website_url AS website_url, support_url AS support_url, privacy_url AS privacy_url, terms_url AS terms_url, accent_color AS accent_color, default_language AS default_language, operated_by AS operated_by, proposed_at AS proposed_at, decided_at AS decided_at, decision_note AS decision_note"
       }
     };

@@ -52,9 +52,14 @@ func RegisterPlugin(cfg *gen.EnvConfig, registry gen.HandlerRegistry, clients ge
 		// Nil-safe defaults mirroring the manifest (two_factor_totp default
 		// true). The bundle's pluginwire normally populates cfg from env;
 		// this covers a direct RegisterPlugin caller (tests, co-host wiring).
-		cfg = &gen.EnvConfig{TwoFactorTotp: true}
+		cfg = &gen.EnvConfig{TwoFactorTotp: true, CliLoopbackRedirects: true}
 	}
 	pwSettings, err := resolvePasswordHashSettings(cfg)
+	if err != nil {
+		return err
+	}
+	// The activation's declared auth model (generated; handlers/auth_model.go).
+	authModel, err := handlers.ParseAuthModel(cfg.W17AuthModel)
 	if err != nil {
 		return err
 	}
@@ -73,6 +78,7 @@ func RegisterPlugin(cfg *gen.EnvConfig, registry gen.HandlerRegistry, clients ge
 		// sets TwoFactorTotp from envBool(..., true), so the built-in TOTP
 		// verify path defaults ON.
 		TwoFactorTOTP:             cfg.TwoFactorTotp,
+		CliLoopbackOff:            !cfg.CliLoopbackRedirects,
 		TwoFactorScope:            cfg.TwoFactorScope,
 		DeliveryRecipient:         cfg.DeliveryRecipient,
 		TwoFactorPolicy:           cfg.TwoFactorPolicy,
@@ -89,8 +95,11 @@ func RegisterPlugin(cfg *gen.EnvConfig, registry gen.HandlerRegistry, clients ge
 		PublicSessionTTLSeconds: cfg.PublicSessionTtlSeconds,
 
 		// oauth knob (ignored unless the `oauth` feature is staged).
-		OAuthRedirectBase: cfg.OauthRedirectBase,
-		OAuthLinkOnly:     !cfg.OauthCreateAccounts,
+		OAuthRedirectBase:          cfg.OauthRedirectBase,
+		OAuthCallbackOrigins:       cfg.OauthCallbackOrigins,
+		OAuthRedirectWithoutPrefix: !cfg.OauthRedirectRestPrefix,
+		OAuthProviderAllow:         cfg.OauthProviderAllow,
+		OAuthLinkOnly:              !cfg.OauthCreateAccounts,
 
 		// Reset / verification token lifetimes (<=0 → the handler file's
 		// default; ignored unless the matching feature is staged).
@@ -138,6 +147,7 @@ func RegisterPlugin(cfg *gen.EnvConfig, registry gen.HandlerRegistry, clients ge
 		// membership_kinds: the domain's audience table, generated from the
 		// protos (ignored unless the feature is staged).
 		Audiences: cfg.W17Audiences,
+		AuthModel: authModel,
 		// org_packages: the domain's packages, generated from the protos.
 		PackagesTable: cfg.W17Packages,
 		// product_roles: the products' roles, generated from their protos.

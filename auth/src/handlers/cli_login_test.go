@@ -33,6 +33,10 @@ type cliCode struct {
 	sessionExpiresAt *timestamppb.Timestamp
 	// the approving session's device, as CliAuthorize recorded it
 	approvedBy string
+	public     bool
+	// the session the code minted, and whether it was presented again
+	sessionHash string
+	replayed    bool
 }
 
 type cliMock struct {
@@ -48,6 +52,13 @@ type cliMock struct {
 	// sessionDevice is the Device row every approving session is bound to
 	// (GetLiveSessionExpiry's device_id); "" = none.
 	sessionDevice string
+	// sessionPublic: every approving session is a public-computer one.
+	sessionPublic bool
+	// revoked are the token hashes RevokeCliCodeSession ended; revokeErr
+	// fails it. beforeLink runs as LinkCliSession arrives: a racing replay.
+	revoked    []string
+	revokeErr  error
+	beforeLink func()
 	// approverRevoked: GetCliApproverRevocation answers these devices
 	// revoked; approverErr fails the read.
 	approverRevoked map[string]bool
@@ -85,6 +96,7 @@ func (m *cliMock) CreateCliAuthCode(ctx context.Context, in *pb.CreateCliAuthCod
 
 		sessionExpiresAt: in.GetSessionExpiresAt(),
 		approvedBy:       in.GetApprovedByDeviceId(),
+		public:           in.GetPublicComputer(),
 	}
 	return &pb.CreateCliAuthCodeResp{Code: &pb.CliAuthCode{Id: "cac-1", UserId: in.GetUserId(), CodeHash: in.GetCodeHash()}}, nil
 }
@@ -101,10 +113,43 @@ func (m *cliMock) ConsumeCliAuthCode(ctx context.Context, in *pb.ConsumeCliAuthC
 	}
 	c.consumed = true
 	return &pb.ConsumeCliAuthCodeResp{
-		UserId: c.userID, CodeChallenge: c.challenge, RedirectUri: c.redirectURI,
+		Id: in.GetCodeHash(), UserId: c.userID, CodeChallenge: c.challenge, RedirectUri: c.redirectURI,
 		SessionExpiresAt:   c.sessionExpiresAt,
 		ApprovedByDeviceId: c.approvedBy,
+		PublicComputer:     c.public,
 	}, nil
+}
+
+// LinkCliSession mirrors its WHERE: a code replayed, or linked already,
+// matches no row (its id here is its hash).
+func (m *cliMock) LinkCliSession(_ context.Context, in *pb.LinkCliSessionReq, _ ...grpc.CallOption) (*pb.LinkCliSessionResp, error) {
+	if m.beforeLink != nil {
+		m.beforeLink()
+	}
+	c := m.codes[in.GetId()]
+	if c == nil || c.sessionHash != "" || c.replayed {
+		return nil, status.Error(codes.NotFound, "no rows")
+	}
+	c.sessionHash = in.GetSessionTokenHash()
+	return &pb.LinkCliSessionResp{Id: in.GetId()}, nil
+}
+
+// MarkCliCodeReplayed mirrors its WHERE: only a redeemed code matches.
+func (m *cliMock) MarkCliCodeReplayed(_ context.Context, in *pb.MarkCliCodeReplayedReq, _ ...grpc.CallOption) (*pb.MarkCliCodeReplayedResp, error) {
+	c := m.codes[in.GetCodeHash()]
+	if c == nil || !c.consumed {
+		return nil, status.Error(codes.NotFound, "no rows")
+	}
+	c.replayed = true
+	return &pb.MarkCliCodeReplayedResp{Id: in.GetCodeHash(), SessionTokenHash: c.sessionHash}, nil
+}
+
+func (m *cliMock) RevokeCliCodeSession(_ context.Context, in *pb.RevokeCliCodeSessionReq, _ ...grpc.CallOption) (*pb.RevokeCliCodeSessionResp, error) {
+	if m.revokeErr != nil {
+		return nil, m.revokeErr
+	}
+	m.revoked = append(m.revoked, in.GetTokenHash())
+	return &pb.RevokeCliCodeSessionResp{TokenId: "t-1"}, nil
 }
 
 func (m *cliMock) GetLiveSessionExpiry(ctx context.Context, in *pb.GetLiveSessionExpiryReq, _ ...grpc.CallOption) (*pb.GetLiveSessionExpiryResp, error) {
@@ -112,14 +157,14 @@ func (m *cliMock) GetLiveSessionExpiry(ctx context.Context, in *pb.GetLiveSessio
 		return nil, m.sessionErr
 	}
 	if m.sessions == nil {
-		return &pb.GetLiveSessionExpiryResp{TokenId: in.GetTokenId(), DeviceId: m.sessionDevice}, nil
+		return &pb.GetLiveSessionExpiryResp{TokenId: in.GetTokenId(), DeviceId: m.sessionDevice, PublicComputer: m.sessionPublic}, nil
 	}
 	exp, ok := m.sessions[[2]string{in.GetTokenId(), in.GetUserId()}]
 	// Mirror the WHERE's liveness filter: an expired row matches nothing.
 	if !ok || (exp != nil && !exp.After(time.Now())) {
 		return nil, status.Error(codes.NotFound, "no rows")
 	}
-	resp := &pb.GetLiveSessionExpiryResp{TokenId: in.GetTokenId(), DeviceId: m.sessionDevice}
+	resp := &pb.GetLiveSessionExpiryResp{TokenId: in.GetTokenId(), DeviceId: m.sessionDevice, PublicComputer: m.sessionPublic}
 	if exp != nil {
 		resp.ExpiresAt = timestamppb.New(*exp)
 	}
