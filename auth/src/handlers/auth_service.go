@@ -239,6 +239,10 @@ type AuthServiceHandler struct {
 	// callback URL is never built from the request's Host).
 	OAuthRedirectBase    string // oauth_redirect_base
 	OAuthCallbackOrigins string // oauth_callback_origins
+	// OAuthRedirectWithoutPrefix: oauth_redirect_rest_prefix=false — the
+	// redirect_uri leaves out the REST surface's prefix (a callback the
+	// project's own app serves, as on 0.2).
+	OAuthRedirectWithoutPrefix bool
 	// OAuthProviderAllow (oauth_provider_allow): the address classes beyond
 	// the public internet a provider's token/userinfo URL may resolve to —
 	// "private", "loopback", "link_local", comma-separated. Empty = public

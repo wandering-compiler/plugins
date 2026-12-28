@@ -467,7 +467,10 @@ func (h *AuthServiceHandler) oauthRedirectURI(ctx context.Context, provider stri
 			base = o
 		}
 	}
-	if prefix := restPrefixFromMeta(ctx); prefix != "" && !strings.HasSuffix(base, prefix) {
+	// oauth_redirect_rest_prefix=false: no prefix — the callback is a route of
+	// the project's own app, which completes the sign-in with OAuthComplete,
+	// as on 0.2.
+	if prefix := restPrefixFromMeta(ctx); prefix != "" && !h.OAuthRedirectWithoutPrefix && !strings.HasSuffix(base, prefix) {
 		base += prefix
 	}
 	return base + "/auth/oauth/" + provider + "/callback", nil
