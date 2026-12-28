@@ -17,9 +17,7 @@ import (
 // Codegen already refuses a declared model the activation's features, roles
 // and surfaces contradict, so a method a feature the axes rule out never
 // exists here. What it cannot see is a call from the project's own code to a
-// method that does exist; those are refused here
-// (docs/decisions/a-domain-declares-its-auth-model.md, "What the plugin
-// enforces at run time"):
+// method that does exist; those are refused here:
 //
 //   - registration closed or federated: SignUp and ConfirmSignUp, and an
 //     account created through an identity provider. An account an operator
