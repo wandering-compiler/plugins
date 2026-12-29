@@ -218,7 +218,10 @@ jobs:
       # (the stable one generates up to v0.2). examples next is ahead of the
       # console (the coming minor's vocabulary). Each rc moves examples_ref;
       # at the 0.3 release: examples_ref back to main, w17ctl_version empty.
-      examples_ref: release/v0.3.7
+      # next: release/v0.3.7 plus the two reference tests SDK next asks for
+      # (a cover upload sends a real image; the non-image one a broken PNG),
+      # on examples branch plugins-next-ci/v0.3.7. Each release moves it.
+      examples_ref: f9a4f5caf35203e4815f40ae51632024539cf1e5
       # next's plugins call SDK next (egress.GuardedHTTPClient, ...): they
       # build against it, newer than the console's SDK, never the examples'
       # pin. main's plugins build against the released SDK (no sdk_ref).
