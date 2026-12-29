@@ -219,6 +219,10 @@ jobs:
       # console (the coming minor's vocabulary). Each rc moves examples_ref;
       # at the 0.3 release: examples_ref back to main, w17ctl_version empty.
       examples_ref: release/v0.3.7
+      # next's plugins call SDK next (egress.GuardedHTTPClient, ...): they
+      # build against it, newer than the console's SDK, never the examples'
+      # pin. main's plugins build against the released SDK (no sdk_ref).
+      sdk_ref: next
       codegen_line: v0.3
       w17ctl_version: pre
       # MCP out, on purpose: this branch's auth binds devices, and reference's
