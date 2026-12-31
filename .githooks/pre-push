@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# pre-push — no internal reference leaves this machine for a public repository.
+#
+# For maintainers, who have the platform's private checkout: beside this one, or
+# at W17_PLATFORM_DIR. Everyone else has none, and the hook does nothing. CI
+# runs the same check (scripts/check-leaks.sh), but by then the push is public.
+# Enable it once per clone:
+#
+#   git config core.hooksPath .githooks
+#
+# What is checked is the tree of each pushed commit, not the working copy.
+set -euo pipefail
+
+root="$(git rev-parse --show-toplevel)"
+check="${W17_PLATFORM_DIR:-$root/../platform}/scripts/check-public-leaks.sh"
+[ -x "$check" ] || exit 0
+
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"; git -C "$root" worktree prune' EXIT
+while read -r _ sha _ _; do
+	[ -n "${sha//0/}" ] || continue # a deleted branch
+	tree="$tmp/$sha"
+	[ ! -d "$tree" ] || continue
+	git -C "$root" worktree add -q --detach "$tree" "$sha"
+	"$check" "$tree" || { echo "pre-push: refused (git push --no-verify to push anyway)" >&2; exit 1; }
+done

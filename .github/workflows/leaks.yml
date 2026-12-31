@@ -1,0 +1,24 @@
+name: leaks
+
+# No internal reference in this repository (scripts/check-leaks.sh). A workflow
+# of its own because ci skips a change to Markdown alone, and prose is where
+# such a reference is most likely.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  leaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: scripts/check-leaks.sh
+        env:
+          LEAK_PATTERNS: ${{ secrets.LEAK_PATTERNS }}

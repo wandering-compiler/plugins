@@ -97,5 +97,11 @@ company, customer or project, not even one that uses w17. `make check-names`
 enforces it against a list held as a CI secret. A finding prints the file and
 line, never the name.
 
+`scripts/check-leaks.sh` (CI, every push) refuses an internal reference: a
+private host, a ticket, a project's name. Its patterns are a CI secret, so a
+fork's pull request fails it and a maintainer checks it. Maintainers with the
+platform's checkout beside this one enable the same check before a push, which
+also shows the text: `git config core.hooksPath .githooks`.
+
 A pull request from a fork does not receive that secret, so its `ci-ok` stays
 red. A maintainer brings the branch into this repository to get it checked.
