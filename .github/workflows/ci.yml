@@ -211,17 +211,11 @@ jobs:
     with:
       plugins_ref: ${{ github.event.pull_request.head.sha || github.sha }}
       # The plugins are on the 0.3 line (requires_sdk), and a plugin of one
-      # line is refused in a project of another. Until 0.3 is released they
-      # are adopted into the examples of the release candidate the console
-      # serves (release/v0.3.7: platform examples.pin of that release,
-      # its locks signed by production), with the newest prerelease w17ctl
-      # (the stable one generates up to v0.2). examples next is ahead of the
-      # console (the coming minor's vocabulary). Each rc moves examples_ref;
-      # at the 0.3 release: examples_ref back to main, w17ctl_version empty.
-      # next: release/v0.3.7 plus the two reference tests SDK next asks for
-      # (a cover upload sends a real image; the non-image one a broken PNG),
-      # on examples branch plugins-next-ci/v0.3.7. Each release moves it.
-      examples_ref: f9a4f5caf35203e4815f40ae51632024539cf1e5
+      # line is refused in a project of another: the examples of that line are
+      # on examples next, its main being on 0.2. A commit, so a push there
+      # never turns this repository red. Move it when SDK next takes away
+      # something the examples' hand-written code uses, and at each release.
+      examples_ref: 5f5f6f7d08a0ce4a39cf998e89a809f7e88181a9
       # next's plugins call SDK next (egress.GuardedHTTPClient, ...): they
       # build against it, newer than the console's SDK, never the examples'
       # pin. main's plugins build against the released SDK (no sdk_ref).
