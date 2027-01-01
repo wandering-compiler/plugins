@@ -83,7 +83,7 @@ func (h *AuthServiceHandler) productRoleCatalogue() (*productRoleCatalogue, erro
 }
 
 func readProductRoleCatalogue(raw string) (*productRoleCatalogue, error) {
-	c := &productRoleCatalogue{byProduct: map[string]map[string]productRoleEntry{}}
+	c := &productRoleCatalogue{byProduct: map[string]map[string]productRoleEntry{}, exclusive: map[string]map[string]bool{}}
 	if raw == "" {
 		return c, nil
 	}
@@ -98,6 +98,12 @@ func readProductRoleCatalogue(raw string) (*productRoleCatalogue, error) {
 			c.byProduct[r.Product] = map[string]productRoleEntry{}
 		}
 		c.byProduct[r.Product][r.Key] = r
+		for _, code := range r.Exclusive {
+			if c.exclusive[r.Product] == nil {
+				c.exclusive[r.Product] = map[string]bool{}
+			}
+			c.exclusive[r.Product][code] = true
+		}
 	}
 	for p := range c.Products {
 		if c.byProduct[p] == nil {
@@ -156,8 +162,8 @@ func answerProductRoles(ctx context.Context, h *AuthServiceHandler, prin *authPr
 	if err != nil {
 		return err
 	}
-	codes := make([]string, 0, len(held[product]))
-	for code := range held[product] {
+	codes := make([]string, 0, len(held.perms[product]))
+	for code := range held.perms[product] {
 		codes = append(codes, code)
 	}
 	for _, narrow := range productRoleNarrowers {
@@ -276,7 +282,7 @@ func (h *AuthServiceHandler) ListProductRoles(ctx context.Context, req *pb.ListP
 			return nil, err
 		}
 		for _, d := range defs {
-			out.Roles = append(out.Roles, roleInfo(identityRoleProduct, d.GetKey(), roleGrant{id: d.GetId(), orgScoped: d.GetOrgScoped(), perms: decodeRolePermissions(d.GetPermissions()), orgID: d.GetOrgId(), name: d.GetName()}))
+			out.Roles = append(out.Roles, roleInfo(identityRoleProduct, d.GetKey(), roleGrant{id: d.GetId(), orgScoped: d.GetOrgScoped(), perms: c.composable(decodeRolePermissions(d.GetPermissions())), orgID: d.GetOrgId(), name: d.GetName()}))
 		}
 	}
 	return out, nil
@@ -377,7 +383,8 @@ func (h *AuthServiceHandler) checkOrgProductRole(ctx context.Context, c *product
 
 // checkProductRoleCeiling refuses a role carrying a permission the caller
 // does not hold in orgID (or realm-wide): a caller hands out only what their
-// own roles there include.
+// own roles there include — but for the role's exclusive permissions, which a
+// role naming it in `assigns` hands out without holding them (covers).
 func (h *AuthServiceHandler) checkProductRoleCeiling(ctx context.Context, c *productRoleCatalogue, caller, orgID, product, role string) error {
 	r, err := h.lookupRole(ctx, c, orgID, product, role)
 	if err != nil {
@@ -745,7 +752,8 @@ func checkMemberProductRolesWithinCaller(ctx context.Context, h *AuthServiceHand
 	if err != nil && status.Code(err) != codes.NotFound {
 		return err
 	}
-	var held map[string]map[string]bool
+	// Empty until a role to judge is found: what no caller holds.
+	var held productHoldings
 	for _, g := range resp.GetGrants() {
 		if g.GetOrgId() != orgID {
 			continue
@@ -757,7 +765,7 @@ func checkMemberProductRolesWithinCaller(ctx context.Context, h *AuthServiceHand
 		if err != nil {
 			return err
 		}
-		if held == nil && caller != "" {
+		if held.perms == nil && caller != "" {
 			if held, err = heldProductPermissions(ctx, h, c, caller, orgID); err != nil {
 				return err
 			}

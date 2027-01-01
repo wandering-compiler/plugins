@@ -37,6 +37,11 @@ type roleGrant struct {
 	id        string
 	orgScoped bool
 	perms     map[string][]string
+	// preset roles only: the key, the permissions held exclusively, and the
+	// product's roles a holder hands out without theirs (productRoleEntry).
+	key       string
+	exclusive []string
+	assigns   []string
 	preset    bool
 	orgID     string
 	name      string
@@ -90,7 +95,8 @@ func (h *AuthServiceHandler) lookupRole(ctx context.Context, c *productRoleCatal
 		if err != nil {
 			return roleGrant{}, err
 		}
-		return roleGrant{orgScoped: entry.OrgScoped, perms: map[string][]string{product: entry.Permissions}, preset: true, name: entry.Name}, nil
+		return roleGrant{orgScoped: entry.OrgScoped, perms: map[string][]string{product: entry.Permissions}, preset: true, name: entry.Name,
+			key: entry.Key, exclusive: entry.Exclusive, assigns: entry.Assigns}, nil
 	}
 	def, err := identityRoleDef(ctx, h, orgID, key)
 	if err != nil {
@@ -99,7 +105,20 @@ func (h *AuthServiceHandler) lookupRole(ctx context.Context, c *productRoleCatal
 	if def == nil {
 		return roleGrant{}, refusal(ctx, codes.InvalidArgument, "product_roles: the identity defines no such role", CodeProductRoleUnknown, "role_key", MsgProductRoleUnknown, nil)
 	}
-	return roleGrant{id: def.GetId(), orgScoped: def.GetOrgScoped(), perms: decodeRolePermissions(def.GetPermissions()), orgID: def.GetOrgId(), name: def.GetName()}, nil
+	return roleGrant{id: def.GetId(), orgScoped: def.GetOrgScoped(), perms: c.composable(decodeRolePermissions(def.GetPermissions())), orgID: def.GetOrgId(), name: def.GetName()}, nil
+}
+
+// composable is what one of the identity's own roles grants of perms: all but
+// the permissions a product's role holds exclusively. A definition cannot
+// name one (checkProductRolePermissions); one written before the product made
+// the permission exclusive stops granting it.
+func (c *productRoleCatalogue) composable(perms map[string][]string) map[string][]string {
+	for p, cs := range perms {
+		if len(c.exclusive[p]) > 0 {
+			perms[p] = slices.DeleteFunc(cs, func(code string) bool { return c.exclusive[p][code] })
+		}
+	}
+	return perms
 }
 
 // encodeRolePermissions is the column form of a role's permissions:
@@ -126,29 +145,35 @@ func decodeRolePermissions(s string) map[string][]string {
 	return out
 }
 
+// productHoldings is what a caller's product roles give them.
+type productHoldings struct {
+	perms   map[string]map[string]bool // product → permission code
+	assigns map[string]map[string]bool // product → key of a role they hand out without its exclusive permissions
+}
+
 // heldProductPermissions is what userID holds, product by product, as
 // Authenticate counts it: the roles granted realm-wide, and those granted in
 // orgID (empty = none) that are held in an organization and every bound
 // (product_plans) allows. A role the catalogue or the identity no longer
 // has counts for nothing.
-func heldProductPermissions(ctx context.Context, h *AuthServiceHandler, c *productRoleCatalogue, userID, orgID string) (map[string]map[string]bool, error) {
+func heldProductPermissions(ctx context.Context, h *AuthServiceHandler, c *productRoleCatalogue, userID, orgID string) (productHoldings, error) {
 	resp, err := h.Query.ListUserProductRoleGrantRows(ctx, &pb.ListUserProductRoleGrantRowsReq{UserId: userID})
 	if err != nil && status.Code(err) != codes.NotFound {
-		return nil, err
+		return productHoldings{}, err
 	}
 	var bounds []func(product, roleProduct, roleKey string) bool
 	if orgID != "" {
 		for _, b := range productRoleBounds {
 			allow, err := b(ctx, h, orgID)
 			if err != nil {
-				return nil, err
+				return productHoldings{}, err
 			}
 			if allow != nil {
 				bounds = append(bounds, allow)
 			}
 		}
 	}
-	out := map[string]map[string]bool{}
+	out := productHoldings{perms: map[string]map[string]bool{}, assigns: map[string]map[string]bool{}}
 	for _, g := range resp.GetGrants() {
 		if g.GetOrgId() != "" && g.GetOrgId() != orgID {
 			continue
@@ -158,7 +183,7 @@ func heldProductPermissions(ctx context.Context, h *AuthServiceHandler, c *produ
 			if roleGone(err) {
 				continue
 			}
-			return nil, err
+			return productHoldings{}, err
 		}
 		if g.GetOrgId() != "" && !role.orgScoped {
 			continue
@@ -167,11 +192,17 @@ func heldProductPermissions(ctx context.Context, h *AuthServiceHandler, c *produ
 			if g.GetOrgId() != "" && !allowedByAllBounds(bounds, product, g.GetProduct(), g.GetRoleKey()) {
 				continue
 			}
-			if out[product] == nil {
-				out[product] = map[string]bool{}
+			if out.perms[product] == nil {
+				out.perms[product] = map[string]bool{}
 			}
 			for _, code := range codes {
-				out[product][code] = true
+				out.perms[product][code] = true
+			}
+			for _, key := range role.assigns {
+				if out.assigns[product] == nil {
+					out.assigns[product] = map[string]bool{}
+				}
+				out.assigns[product][key] = true
 			}
 		}
 	}
@@ -205,11 +236,16 @@ func allowedByAllBounds(bounds []func(product, roleProduct, roleKey string) bool
 	return true
 }
 
-// covers reports whether held carries every permission role grants.
-func covers(held map[string]map[string]bool, role roleGrant) bool {
+// covers reports whether held carries every permission role grants. A
+// permission the role holds exclusively may be missing when a role the caller
+// holds names this one in `assigns`.
+func covers(held productHoldings, role roleGrant) bool {
 	for product, codes := range role.perms {
 		for _, code := range codes {
-			if !held[product][code] {
+			if held.perms[product][code] {
+				continue
+			}
+			if !held.assigns[product][role.key] || !slices.Contains(role.exclusive, code) {
 				return false
 			}
 		}
@@ -217,7 +253,8 @@ func covers(held map[string]map[string]bool, role roleGrant) bool {
 	return true
 }
 
-// checkProductRolePermissions refuses a permission the catalogue does not name and
+// checkProductRolePermissions refuses a permission the catalogue does not name —
+// one a product's role holds exclusively is not among those it offers — and
 // returns the role's permissions, product by product, sorted.
 func (h *AuthServiceHandler) checkProductRolePermissions(ctx context.Context, c *productRoleCatalogue, pairs []string) (map[string][]string, error) {
 	out := map[string][]string{}
@@ -374,7 +411,7 @@ func (h *AuthServiceHandler) DefineOrgProductRole(ctx context.Context, req *pb.D
 	if err != nil {
 		return nil, err
 	}
-	if live != nil && !covers(held, roleGrant{perms: decodeRolePermissions(live.GetPermissions())}) {
+	if live != nil && !covers(held, roleGrant{perms: c.composable(decodeRolePermissions(live.GetPermissions()))}) {
 		return nil, refusal(ctx, codes.PermissionDenied, "product_roles: the live role grants a permission the caller does not hold here",
 			CodeProductRoleAbove, "role_key", MsgProductRoleAbove, nil)
 	}

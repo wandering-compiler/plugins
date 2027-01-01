@@ -395,6 +395,9 @@ type productRoleCatalogue struct {
 	Products map[string][]string `json:"products"`
 	// byProduct maps product → role key → its entry.
 	byProduct map[string]map[string]productRoleEntry
+	// exclusive maps product → permission code → true for every permission
+	// some role of the product holds exclusively.
+	exclusive map[string]map[string]bool
 }
 
 type productRoleEntry struct {
@@ -409,6 +412,12 @@ type productRoleEntry struct {
 	Covers []string `json:"covers"`
 	// Permissions are the product's permission codes the preset grants.
 	Permissions []string `json:"permissions"`
+	// Exclusive are the Permissions no role but the ones naming them so (and
+	// an all_permissions one) grants: the product's (w17.acl_roles).exclusive.
+	Exclusive []string `json:"exclusive"`
+	// Assigns are the product's roles a holder of this one hands out without
+	// holding their Exclusive permissions.
+	Assigns []string `json:"assigns"`
 }
 
 // orgPackageTable is the generated w17_packages table.
