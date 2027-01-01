@@ -29,8 +29,8 @@ func exclusiveHandler(t *testing.T) (*AuthServiceHandler, *defsMock) {
 	return h, m
 }
 
-// holds makes user hold alpha's role in org-a and nothing else.
-func holds(m *defsMock, user, role string) {
+// holdsOnly makes user hold alpha's role in org-a and nothing else.
+func holdsOnly(m *defsMock, user, role string) {
 	m.grants = []*pb.ProductRoleGrantRow{{Id: "g-x", UserId: user, OrgId: "org-a", Product: "alpha", RoleKey: role}}
 }
 
@@ -51,7 +51,7 @@ func TestExclusivePermissions_WhoHandsTheRoleOut(t *testing.T) {
 	} {
 		for _, user := range []string{"alice", "bob"} { // oneself and another
 			h, m := exclusiveHandler(t)
-			holds(m, "alice", c.caller)
+			holdsOnly(m, "alice", c.caller)
 			_, err := h.AssignOrgProductRole(whoAmICtx("alice", "org-a"), &pb.OrgProductRoleReq{UserId: user, Product: "alpha", RoleKey: c.gives})
 			if c.ok && err != nil {
 				t.Errorf("%s giving %s to %s: %v", c.caller, c.gives, user, err)
@@ -68,7 +68,7 @@ func TestExclusivePermissions_WhoHandsTheRoleOut(t *testing.T) {
 // plan it assigns nothing.
 func TestExclusivePermissions_AssigningIsNotHolding(t *testing.T) {
 	h, m := exclusiveHandler(t)
-	holds(m, "alice", "advisor")
+	holdsOnly(m, "alice", "advisor")
 	resp, err := answer(t, h, "alice", "org-a", "alpha")
 	if err != nil || slices.Contains(resp.GetProductRoles(), "c.M.Sign") {
 		t.Errorf("the advisor is answered %v (%v), want no Sign", resp.GetProductRoles(), err)
