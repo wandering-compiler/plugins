@@ -12,17 +12,22 @@ import (
 // peer's role assigns the client's without holding its ordinary part. The
 // products' list leaves the exclusive permission out, as codegen writes it.
 const exclusiveRoles = `{"roles":[
- {"product":"alpha","key":"client","name":"Client","org_scoped":true,"permissions":["o.Q.List","c.M.Sign"],"exclusive":["c.M.Sign"]},
- {"product":"alpha","key":"advisor","name":"Advisor","org_scoped":true,"permissions":["o.Q.List","o.M.Edit"],"assigns":["client"]},
+ {"product":"alpha","key":"client","name":"Client","org_scoped":true,"permissions":["o.Q.List","c.M.Sign"]},
+ {"product":"alpha","key":"advisor","name":"Advisor","org_scoped":true,"permissions":["o.Q.List","o.M.Edit"]},
  {"product":"alpha","key":"reader","name":"Reader","org_scoped":true,"permissions":["o.Q.List"]},
- {"product":"alpha","key":"peer","name":"Peer","org_scoped":true,"permissions":["o.M.Edit"],"assigns":["client"]},
+ {"product":"alpha","key":"peer","name":"Peer","org_scoped":true,"permissions":["o.M.Edit"]},
  {"product":"alpha","key":"admin","name":"Admin","org_scoped":true,"permissions":["c.M.Sign","o.M.Edit","o.Q.List"]}],
  "products":{"alpha":["o.M.Edit","o.Q.List"]}}`
+
+const exclusiveRules = `[
+ {"product":"alpha","key":"client","exclusive":["c.M.Sign"]},
+ {"product":"alpha","key":"advisor","assigns":["client"]},
+ {"product":"alpha","key":"peer","assigns":["client"]}]`
 
 func exclusiveHandler(t *testing.T) (*AuthServiceHandler, *defsMock) {
 	t.Helper()
 	h, m := defsHandler(t)
-	h.ProductRolesTable = exclusiveRoles
+	h.ProductRolesTable, h.ExclusiveProductRoles = exclusiveRoles, exclusiveRules
 	if err := parseProductRoleCatalogue(h); err != nil {
 		t.Fatal(err)
 	}
@@ -96,5 +101,25 @@ func TestExclusivePermissions_NotInTheIdentitysOwnRoles(t *testing.T) {
 	list, err := h.ListProductRoles(whoAmICtx("bob", "org-a"), &pb.ListProductRolesReq{Product: identityRoleProduct})
 	if err != nil || len(list.GetRoles()) != 1 || !slices.Equal(list.GetRoles()[0].GetPermissions(), []string{"alpha:o.Q.List"}) {
 		t.Errorf("the catalogue lists %v (%v), want what the role grants", list.GetRoles(), err)
+	}
+	// Giving it asks for what it was written with: a reader holding all it
+	// grants today would otherwise gain Sign the day the product drops
+	// `exclusive`.
+	m.grants = append(m.grants, &pb.ProductRoleGrantRow{Id: "g-y", UserId: "alice", OrgId: "org-a", Product: "alpha", RoleKey: "reader"})
+	if _, err := h.AssignOrgProductRole(whoAmICtx("alice", "org-a"), &pb.OrgProductRoleReq{UserId: "alice", Product: identityRoleProduct, RoleKey: "old"}); refusalCodeOf(err) != CodeProductRoleAbove {
+		t.Errorf("a reader taking the role written with Sign: err = %v, want %s", err, CodeProductRoleAbove)
+	}
+}
+
+// The generated rules refuse to boot when they do not parse or name a role
+// the catalogue lacks: silently dropped, an exclusive permission would be
+// anyone's.
+func TestExclusivePermissions_ABadTableRefusesToBoot(t *testing.T) {
+	for _, raw := range []string{"{", `[{"product":"alpha","key":"gone","exclusive":["c.M.Sign"]}]`} {
+		h, _ := defsHandler(t)
+		h.ProductRolesTable, h.ExclusiveProductRoles = exclusiveRoles, raw
+		if err := parseProductRoleCatalogue(h); err == nil {
+			t.Errorf("%s: booted", raw)
+		}
 	}
 }

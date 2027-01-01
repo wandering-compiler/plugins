@@ -42,6 +42,11 @@ type roleGrant struct {
 	key       string
 	exclusive []string
 	assigns   []string
+	// written is an own role's definition as stored, when it names a
+	// permission it no longer grants (composable): what the ceiling judges,
+	// so nobody gives a role that would grant more once the product drops
+	// `exclusive`.
+	written map[string][]string
 	preset    bool
 	orgID     string
 	name      string
@@ -105,7 +110,8 @@ func (h *AuthServiceHandler) lookupRole(ctx context.Context, c *productRoleCatal
 	if def == nil {
 		return roleGrant{}, refusal(ctx, codes.InvalidArgument, "product_roles: the identity defines no such role", CodeProductRoleUnknown, "role_key", MsgProductRoleUnknown, nil)
 	}
-	return roleGrant{id: def.GetId(), orgScoped: def.GetOrgScoped(), perms: c.composable(decodeRolePermissions(def.GetPermissions())), orgID: def.GetOrgId(), name: def.GetName()}, nil
+	return roleGrant{id: def.GetId(), orgScoped: def.GetOrgScoped(), perms: c.composable(decodeRolePermissions(def.GetPermissions())),
+		written: decodeRolePermissions(def.GetPermissions()), orgID: def.GetOrgId(), name: def.GetName()}, nil
 }
 
 // composable is what one of the identity's own roles grants of perms: all but
@@ -240,7 +246,11 @@ func allowedByAllBounds(bounds []func(product, roleProduct, roleKey string) bool
 // permission the role holds exclusively may be missing when a role the caller
 // holds names this one in `assigns`.
 func covers(held productHoldings, role roleGrant) bool {
-	for product, codes := range role.perms {
+	perms := role.perms
+	if role.written != nil {
+		perms = role.written
+	}
+	for product, codes := range perms {
 		for _, code := range codes {
 			if held.perms[product][code] {
 				continue
@@ -411,7 +421,7 @@ func (h *AuthServiceHandler) DefineOrgProductRole(ctx context.Context, req *pb.D
 	if err != nil {
 		return nil, err
 	}
-	if live != nil && !covers(held, roleGrant{perms: c.composable(decodeRolePermissions(live.GetPermissions()))}) {
+	if live != nil && !covers(held, roleGrant{perms: decodeRolePermissions(live.GetPermissions())}) {
 		return nil, refusal(ctx, codes.PermissionDenied, "product_roles: the live role grants a permission the caller does not hold here",
 			CodeProductRoleAbove, "role_key", MsgProductRoleAbove, nil)
 	}

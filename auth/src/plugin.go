@@ -152,6 +152,8 @@ func RegisterPlugin(cfg *gen.EnvConfig, registry gen.HandlerRegistry, clients ge
 		PackagesTable: cfg.W17Packages,
 		// product_roles: the products' roles, generated from their protos.
 		ProductRolesTable: cfg.W17ProductRoles,
+		// The roles among them with exclusive permissions or `assigns`.
+		ExclusiveProductRoles: cfg.W17ExclusiveProductRoles,
 	}
 	if err := handlers.ValidateConfig(h); err != nil {
 		return err

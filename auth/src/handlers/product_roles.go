@@ -61,10 +61,11 @@ func init() {
 // when it bounds nothing.
 var productRoleBounds []func(ctx context.Context, h *AuthServiceHandler, orgID string) (func(product, roleProduct, roleKey string) bool, error)
 
-// parseProductRoleCatalogue reads w17_product_roles once, at boot; one that
+// parseProductRoleCatalogue reads w17_product_roles and
+// w17_exclusive_product_roles once, at boot; one that
 // does not parse refuses to boot.
 func parseProductRoleCatalogue(h *AuthServiceHandler) error {
-	c, err := readProductRoleCatalogue(h.ProductRolesTable)
+	c, err := readProductRoleCatalogue(h.ProductRolesTable, h.ExclusiveProductRoles)
 	if err != nil {
 		return err
 	}
@@ -79,10 +80,10 @@ func (h *AuthServiceHandler) productRoleCatalogue() (*productRoleCatalogue, erro
 	if h.productRolesRead && h.productRoles != nil {
 		return h.productRoles, nil
 	}
-	return readProductRoleCatalogue(h.ProductRolesTable)
+	return readProductRoleCatalogue(h.ProductRolesTable, h.ExclusiveProductRoles)
 }
 
-func readProductRoleCatalogue(raw string) (*productRoleCatalogue, error) {
+func readProductRoleCatalogue(raw, exclusive string) (*productRoleCatalogue, error) {
 	c := &productRoleCatalogue{byProduct: map[string]map[string]productRoleEntry{}, exclusive: map[string]map[string]bool{}}
 	if raw == "" {
 		return c, nil
@@ -98,19 +99,43 @@ func readProductRoleCatalogue(raw string) (*productRoleCatalogue, error) {
 			c.byProduct[r.Product] = map[string]productRoleEntry{}
 		}
 		c.byProduct[r.Product][r.Key] = r
-		for _, code := range r.Exclusive {
-			if c.exclusive[r.Product] == nil {
-				c.exclusive[r.Product] = map[string]bool{}
-			}
-			c.exclusive[r.Product][code] = true
-		}
 	}
 	for p := range c.Products {
 		if c.byProduct[p] == nil {
 			c.byProduct[p] = map[string]productRoleEntry{}
 		}
 	}
-	return c, nil
+	return c, c.readExclusive(exclusive)
+}
+
+// readExclusive adds w17_exclusive_product_roles to the catalogue's roles.
+func (c *productRoleCatalogue) readExclusive(raw string) error {
+	if raw == "" {
+		return nil
+	}
+	var rows []struct {
+		Product string `json:"product"`
+		Key     string `json:"key"`
+		exclusiveProductRole
+	}
+	if err := json.Unmarshal([]byte(raw), &rows); err != nil {
+		return fmt.Errorf("auth plugin: w17_exclusive_product_roles does not parse (%w) — it is generated; regenerate instead of editing it", err)
+	}
+	for _, x := range rows {
+		r, ok := c.byProduct[x.Product][x.Key]
+		if !ok {
+			return fmt.Errorf("auth plugin: w17_exclusive_product_roles names %s:%s, which is no role of w17_product_roles — regenerate", x.Product, x.Key)
+		}
+		r.exclusiveProductRole = x.exclusiveProductRole
+		c.byProduct[x.Product][x.Key] = r
+		for _, code := range x.Exclusive {
+			if c.exclusive[x.Product] == nil {
+				c.exclusive[x.Product] = map[string]bool{}
+			}
+			c.exclusive[x.Product][code] = true
+		}
+	}
+	return nil
 }
 
 // role returns the catalogue's entry, refusing a product or a role it does

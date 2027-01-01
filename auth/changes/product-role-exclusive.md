@@ -12,4 +12,7 @@ client does.
 - A role the identity defines cannot carry an exclusive permission
   (`PRODUCT_PERMISSION_UNKNOWN`); one defined before the product made it
   exclusive stops granting it on the next request.
+- The rules arrive in a generated setting of their own,
+  `w17_exclusive_product_roles`; w17 refuses the two fields on an auth plugin
+  without it. They take effect when the identity is deployed.
 - Without the two fields nothing changes.

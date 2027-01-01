@@ -343,6 +343,10 @@ env:
     type: string
     default: ""
     description: "GENERATED — do not set it: codegen fills it from the (w17.acl_roles) of the project's products — the domains whose (w17.domain).identity names this one — and bakes it into the binary (product_roles). Each role's product, key, name and whether it is held in an organization, as JSON; what a role grants stays the product's. Parsed at boot."
+  - name: w17_exclusive_product_roles
+    type: string
+    default: ""
+    description: "GENERATED — do not set it: codegen fills it from the (w17.acl_roles) of the project's products that set `exclusive` or `assigns` and bakes it into the binary (product_roles). Each such role's product and key, the permissions only it grants, and the roles a holder hands out without holding theirs, as JSON. Empty when no role sets either; codegen refuses the two on an auth plugin without this entry. Parsed at boot."
   - name: totp_issuer
     type: string
     default: ""
