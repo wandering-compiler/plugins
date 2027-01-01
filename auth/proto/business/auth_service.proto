@@ -1738,8 +1738,9 @@ message HostOrgResp {
 // The roles users hold in the project's PRODUCTS (product_roles): domains
 // whose (w17.domain).identity names this one. The catalogue is the products'
 // own (w17.acl_roles), baked in at codegen (w17_product_roles). Inside an
-// organization a caller hands out only the product roles they hold there
-// themselves; the backoffice, acting realm-wide, any — realm-wide ones too.
+// organization a caller hands out only the product roles whose permissions
+// they hold there themselves (but for the exclusive ones of a role theirs
+// `assigns`); the backoffice, acting realm-wide, any — realm-wide ones too.
 message ProductRoleInfo {
   option (w17.contrib.plugin_feature) = "product_roles";
   string product = 1;

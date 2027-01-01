@@ -356,8 +356,12 @@ type AuthServiceHandler struct {
 	// ProductRolesTable is w17_product_roles (generated; product_roles): the
 	// catalogue of the products' roles. productRoles is it parsed at boot.
 	ProductRolesTable string
-	productRoles      *productRoleCatalogue
-	productRolesRead  bool
+	// ExclusiveProductRoles is w17_exclusive_product_roles (generated;
+	// product_roles): which of them hold permissions no other role grants, and
+	// which hand such a role out. "" = none.
+	ExclusiveProductRoles string
+	productRoles          *productRoleCatalogue
+	productRolesRead      bool
 }
 
 // audienceEntry is one audience of the domain's generated table
@@ -395,6 +399,9 @@ type productRoleCatalogue struct {
 	Products map[string][]string `json:"products"`
 	// byProduct maps product → role key → its entry.
 	byProduct map[string]map[string]productRoleEntry
+	// exclusive maps product → permission code → true for every permission
+	// some role of the product holds exclusively.
+	exclusive map[string]map[string]bool
 }
 
 type productRoleEntry struct {
@@ -409,6 +416,19 @@ type productRoleEntry struct {
 	Covers []string `json:"covers"`
 	// Permissions are the product's permission codes the preset grants.
 	Permissions []string `json:"permissions"`
+
+	// The role's entry in w17_exclusive_product_roles.
+	exclusiveProductRole
+}
+
+// exclusiveProductRole is what a role of w17_exclusive_product_roles adds.
+type exclusiveProductRole struct {
+	// Exclusive are the Permissions no role but the ones naming them so (and
+	// an all_permissions one) grants: the product's (w17.acl_roles).exclusive.
+	Exclusive []string `json:"exclusive"`
+	// Assigns are the product's roles a holder of this one hands out without
+	// holding their Exclusive permissions.
+	Assigns []string `json:"assigns"`
 }
 
 // orgPackageTable is the generated w17_packages table.
