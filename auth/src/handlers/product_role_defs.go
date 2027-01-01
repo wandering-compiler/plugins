@@ -47,9 +47,9 @@ type roleGrant struct {
 	// so nobody gives a role that would grant more once the product drops
 	// `exclusive`.
 	written map[string][]string
-	preset    bool
-	orgID     string
-	name      string
+	preset  bool
+	orgID   string
+	name    string
 }
 
 // productRoleDefs are the identity's own roles live for orgID: the

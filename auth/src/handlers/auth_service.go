@@ -360,8 +360,8 @@ type AuthServiceHandler struct {
 	// product_roles): which of them hold permissions no other role grants, and
 	// which hand such a role out. "" = none.
 	ExclusiveProductRoles string
-	productRoles      *productRoleCatalogue
-	productRolesRead  bool
+	productRoles          *productRoleCatalogue
+	productRolesRead      bool
 }
 
 // audienceEntry is one audience of the domain's generated table
