@@ -216,6 +216,8 @@ jobs:
       # never turns this repository red. Move it when SDK next takes away
       # something the examples' hand-written code uses, and at each release.
       examples_ref: 5f5f6f7d08a0ce4a39cf998e89a809f7e88181a9
+      # The examples that vendor a plugin; the others would run without one.
+      examples: assistant billing bookshop jobs reference single-binary
       # next's plugins call SDK next (egress.GuardedHTTPClient, ...): they
       # build against it, newer than the console's SDK, never the examples'
       # pin. main's plugins build against the released SDK (no sdk_ref).
