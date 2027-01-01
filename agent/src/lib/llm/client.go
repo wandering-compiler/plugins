@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/google/uuid"
@@ -17,6 +18,7 @@ import (
 	"github.com/openai/openai-go/v2/option"
 	"github.com/openai/openai-go/v2/packages/ssestream"
 	"github.com/openai/openai-go/v2/responses"
+	"github.com/wandering-compiler/sdk/go/lib/urlguard"
 )
 
 // Client is both halves of the model seam at once. *responses.ResponseService
@@ -88,16 +90,53 @@ func NewClient(cfg Config) (Client, error) {
 		azure.WithEndpoint(endpoint, apiVersion),
 		azure.WithAPIKey(key),
 		option.WithRequestTimeout(timeout),
-		option.WithHTTPClient(&http.Client{CheckRedirect: refuseRedirect}),
+		option.WithHTTPClient(providerHTTPClient()),
 	)
 	return &deadlineClient{svc: &svc, timeout: timeout}, nil
+}
+
+// providerHTTPClient checks every address it dials, after resolution. The
+// endpoint is the deployment's own configuration, so a private address (a
+// provider's private endpoint) and a loopback one (a local proxy) are fine; a
+// link-local one — the cloud's metadata service — never is. Behind a proxy
+// from the environment the address checked is the proxy's.
+//
+// It is not egress.GuardedHTTPClient: that one takes no proxy, and package
+// egress brings a cloud SDK and the bus drivers into this module.
+func providerHTTPClient() *http.Client {
+	d := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second, Control: refuseAddress}
+	// No timeout on the client: deadlineClient bounds each call.
+	return &http.Client{
+		CheckRedirect: refuseRedirect,
+		Transport: &http.Transport{
+			Proxy:                 http.ProxyFromEnvironment,
+			DialContext:           d.DialContext,
+			ForceAttemptHTTP2:     true,
+			MaxIdleConns:          100,
+			IdleConnTimeout:       90 * time.Second,
+			TLSHandshakeTimeout:   10 * time.Second,
+			ExpectContinueTimeout: time.Second,
+		},
+	}
+}
+
+// refuseAddress is a dialer's Control: address is the one about to be dialled.
+func refuseAddress(_, address string, _ syscall.RawConn) error {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return err
+	}
+	switch c := urlguard.HostClass(host); c {
+	case "link_local", "unspecified", "multicast", "malformed":
+		return fmt.Errorf("agent: the endpoint resolves to %s, a %s address, which is not dialled", host, strings.ReplaceAll(c, "_", "-"))
+	}
+	return nil
 }
 
 // refuseRedirect fails a request the provider answers with a redirect. Go
 // drops Authorization on the way to another host but not a custom header, so
 // the Api-Key and the prompt would go wherever the redirect points, past
-// checkEndpoint too. The transport stays the default one: a deployment may
-// reach its provider through a proxy.
+// checkEndpoint too.
 func refuseRedirect(*http.Request, []*http.Request) error {
 	return errors.New("agent: the provider answered with a redirect, which is not followed — set the endpoint to the final URL")
 }
